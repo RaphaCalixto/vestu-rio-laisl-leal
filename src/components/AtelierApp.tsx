@@ -176,7 +176,7 @@ export function AtelierApp() {
 
   const handleSignOut = async () => {
     const supabase = createClient();
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
   };
 
   const handleSaveNewItem = async (payload: {
@@ -186,7 +186,6 @@ export function AtelierApp() {
     color: string;
     occasions: string[];
     originalBlob: Blob;
-    cutoutBlob: Blob | null;
   }) => {
     if (!userId) return;
     const created = await createWardrobeItem({

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Camera, Check, ImagePlus, Sparkles, Upload, X } from "lucide-react";
 import {
@@ -8,11 +8,7 @@ import {
   OCCASION_CHIPS,
   type ClothingCategory,
 } from "@/types/wardrobe";
-import {
-  blobToDataUrl,
-  prepareFastImage,
-  removeBackgroundClean,
-} from "@/lib/image-processing";
+import { prepareFastImage } from "@/lib/image-processing";
 
 interface ScannerModalProps {
   open: boolean;
@@ -24,7 +20,6 @@ interface ScannerModalProps {
     color: string;
     occasions: string[];
     originalBlob: Blob;
-    cutoutBlob: Blob | null;
   }) => Promise<void>;
 }
 
@@ -34,14 +29,13 @@ function extractErrorMessage(err: unknown): string {
     const msg = (err as { message?: unknown }).message;
     if (typeof msg === "string" && msg.trim()) return msg;
   }
-  return "Erro ao salvar peça no Supabase. Verifique se o SQL (schema.sql) foi executado.";
+  return "Erro ao salvar peça no Supabase. Verifique sua conexão e sessão.";
 }
 
 export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
   const [originalBlob, setOriginalBlob] = useState<Blob | null>(null);
   const [originalPreview, setOriginalPreview] = useState<string | null>(null);
-  const [cutoutBlob, setCutoutBlob] = useState<Blob | null>(null);
-  const [cutoutPreview, setCutoutPreview] = useState<string | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
 
   const [name, setName] = useState("");
   const [brand, setBrand] = useState("");
@@ -50,29 +44,39 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
   const [occasions, setOccasions] = useState<string[]>([]);
 
   const [readingFile, setReadingFile] = useState(false);
-  const [prettifying, setPrettifying] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+      }
+    };
+  }, []);
+
+  const setManagedPreview = (nextUrl: string | null) => {
+    if (previewUrlRef.current && previewUrlRef.current !== nextUrl) {
+      URL.revokeObjectURL(previewUrlRef.current);
+    }
+    previewUrlRef.current = nextUrl;
+    setOriginalPreview(nextUrl);
+  };
+
   const resetForm = () => {
+    setManagedPreview(null);
     setOriginalBlob(null);
-    setOriginalPreview(null);
-    setCutoutBlob(null);
-    setCutoutPreview(null);
     setName("");
     setBrand("");
     setCategory("top");
     setColor("");
     setOccasions([]);
     setReadingFile(false);
-    setPrettifying(false);
-    setProgress(0);
     setError(null);
   };
 
   const handleClose = () => {
-    if (saving || prettifying) return;
+    if (saving || readingFile) return;
     resetForm();
     onClose();
   };
@@ -85,11 +89,9 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
     setError(null);
     setReadingFile(true);
     try {
-      const { blob, previewUrl } = await prepareFastImage(file, 1200);
+      const { blob, previewUrl } = await prepareFastImage(file, 1024);
       setOriginalBlob(blob);
-      setOriginalPreview(previewUrl);
-      setCutoutBlob(null);
-      setCutoutPreview(null);
+      setManagedPreview(previewUrl);
 
       if (!name) {
         const cleaned = file.name
@@ -103,31 +105,12 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
     } catch (err) {
       setError(
         err instanceof Error
-          ? `Não foi possível ler essa foto (${err.message}). Tente outra imagem JPG ou PNG.`
+          ? `Não foi possível ler essa foto (${err.message}).`
           : "Não foi possível ler essa imagem. Tente outra foto JPG ou PNG."
       );
     } finally {
       setReadingFile(false);
       input.value = "";
-    }
-  };
-
-  const handleRemoveBg = async () => {
-    if (!originalBlob || prettifying) return;
-    setError(null);
-    setPrettifying(true);
-    setProgress(5);
-    try {
-      const pngBlob = await removeBackgroundClean(originalBlob, setProgress);
-      const pngDataUrl = await blobToDataUrl(pngBlob);
-      setCutoutBlob(pngBlob);
-      setCutoutPreview(pngDataUrl);
-    } catch {
-      setError(
-        "Falha ao remover fundo automaticamente neste navegador. Você ainda pode salvar a peça normalmente."
-      );
-    } finally {
-      setPrettifying(false);
     }
   };
 
@@ -158,7 +141,6 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
         color: color.trim(),
         occasions,
         originalBlob,
-        cutoutBlob,
       });
       resetForm();
       onClose();
@@ -190,24 +172,23 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
             <div className="mb-5 flex items-center justify-between">
               <div>
                 <span className="font-mono-tag text-[11px] font-semibold uppercase tracking-wider text-[#d6126b]">
-                  Scanner de Peça
+                  Adicionar Peça
                 </span>
                 <h2 className="font-display text-2xl font-extrabold text-[#3b0d23]">
-                  Escanear Nova Roupa
+                  Nova Roupa no Closet
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={handleClose}
                 className="flex h-10 w-10 items-center justify-center rounded-full bg-white/80 text-[#7d3b59] transition active:scale-95"
-                aria-label="Fechar scanner"
+                aria-label="Fechar"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              {/* Área de Scan + Card estilo referência */}
               {!originalPreview ? (
                 <div className="rounded-[28px] border-2 border-dashed border-pink-300/90 bg-white/55 p-6 text-center">
                   <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#ff66b2] to-[#d6126b] text-white shadow-lg shadow-pink-500/30">
@@ -219,11 +200,11 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
                   </div>
                   <p className="text-sm font-bold text-[#3b0d23]">
                     {readingFile
-                      ? "Carregando foto..."
+                      ? "Preparando foto..."
                       : "Envie a foto da sua peça"}
                   </p>
                   <p className="mt-1 text-xs text-[#7d3b59]">
-                    Escolha ou tire a foto e salve na hora — você pode usar <strong>Remover fundo</strong> agora ou depois no card.
+                    Cadastre rapidinho e depois use <strong>Remover fundo</strong> direto no card do closet.
                   </p>
 
                   <div className="mt-4 flex flex-wrap justify-center gap-2.5">
@@ -257,65 +238,39 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
                 </div>
               ) : (
                 <div className="rounded-[26px] border border-white/90 bg-white/65 p-4 shadow-sm">
-                  <div className="flex items-stretch gap-3.5">
-                    <div
-                      className={`relative aspect-square w-28 shrink-0 overflow-hidden rounded-[20px] border border-white ${
-                        cutoutPreview ? "cutout-checker bg-white/45" : "bg-white/75"
-                      }`}
-                    >
+                  <div className="flex items-center gap-3.5">
+                    <div className="relative aspect-square w-24 shrink-0 overflow-hidden rounded-[20px] border border-white bg-white/75">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={cutoutPreview || originalPreview}
+                        src={originalPreview}
                         alt="Pré-visualização da peça"
-                        className={`h-full w-full ${
-                          cutoutPreview ? "object-contain p-1.5" : "object-cover"
-                        }`}
+                        className="h-full w-full object-cover"
                       />
-                      {(prettifying || readingFile) && (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#3b0d23]/55 text-white backdrop-blur-sm">
+                      {readingFile && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-[#3b0d23]/55 text-white backdrop-blur-sm">
                           <Sparkles className="h-5 w-5 animate-spin text-pink-200" />
-                          <span className="font-mono-tag mt-1 text-[10px] font-bold">
-                            {readingFile ? "Lendo..." : `${progress}%`}
-                          </span>
                         </div>
                       )}
                     </div>
 
-                    <div className="flex flex-1 flex-col justify-between gap-2">
+                    <div className="flex flex-1 flex-col gap-2">
                       <div>
                         <p className="text-xs font-bold text-[#3b0d23]">
-                          {cutoutPreview
-                            ? "Fundo removido com sucesso!"
-                            : "Foto pronta para salvar!"}
+                          Foto carregada!
                         </p>
                         <p className="mt-0.5 text-[11px] text-[#7d3b59]">
-                          {cutoutPreview
-                            ? "Recorte PNG limpo pronto para o provador."
-                            : "Você já pode adicionar ao closet ou clicar em Remover fundo."}
+                          Salve no closet agora — você poderá remover o fundo depois direto no card.
                         </p>
                       </div>
 
                       <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => void handleRemoveBg()}
-                          disabled={prettifying || readingFile}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#3b0d23] px-3.5 py-2 text-xs font-bold text-white transition active:scale-95 disabled:opacity-60"
-                        >
-                          <Sparkles className="h-3.5 w-3.5 text-pink-300" />
-                          {prettifying
-                            ? `Removendo ${progress}%`
-                            : cutoutPreview
-                            ? "Refazer recorte"
-                            : "Remover fundo"}
-                        </button>
-                        <div className="relative cursor-pointer overflow-hidden rounded-full bg-white/80 px-3 py-2 text-xs font-semibold text-[#7d3b59]">
+                        <div className="relative cursor-pointer overflow-hidden rounded-full bg-white/85 px-3 py-1.5 text-xs font-semibold text-[#7d3b59]">
                           <span>Trocar Foto</span>
                           <input
                             type="file"
                             accept="image/*,.heic,.heif"
                             onChange={handlePickFile}
-                            disabled={readingFile || prettifying}
+                            disabled={readingFile}
                             aria-label="Trocar foto da peça"
                             className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                           />
@@ -424,11 +379,11 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
 
               <button
                 type="submit"
-                disabled={saving || prettifying || readingFile || !originalBlob}
+                disabled={saving || readingFile || !originalBlob}
                 className="barbie-gradient-btn flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-sm font-bold disabled:opacity-50"
               >
                 <Check className="h-4 w-4" />
-                {saving ? "Salvando no Closet..." : "Adicionar ao Meu Closet"}
+                {saving ? "Enviando para o Closet..." : "Adicionar ao Meu Closet"}
               </button>
             </form>
           </motion.div>

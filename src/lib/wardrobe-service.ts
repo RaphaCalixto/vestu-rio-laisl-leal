@@ -13,6 +13,27 @@ import type {
 const WARDROBE_BUCKET = "wardrobe-images";
 const MODEL_BUCKET = "model-photos";
 
+/**
+ * Garante que existe uma sessão autenticada válida antes de gravar no Storage/DB.
+ * Evita falhas de RLS ("new row violates row-level security policy") quando o token expirou.
+ */
+async function ensureVerifiedUserId(): Promise<string> {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (user?.id) return user.id;
+
+  const { data: refreshed } = await supabase.auth.refreshSession();
+  if (refreshed.session?.user?.id) {
+    return refreshed.session.user.id;
+  }
+
+  throw new Error(
+    "Sua sessão expirou. Toque no ícone de sair no topo e entre novamente com seu usuário e senha."
+  );
+}
+
 async function resolveBucketPaths(
   bucket: string,
   paths: string[]
@@ -61,22 +82,25 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile | nu
 }
 
 export async function uploadModelPhoto(
-  userId: string,
+  _userId: string,
   blob: Blob
 ): Promise<{ path: string; signedUrl: string }> {
   const supabase = createClient();
-  const path = `${userId}/model-${crypto.randomUUID()}.jpg`;
+  const verifiedUserId = await ensureVerifiedUserId();
+  const path = `${verifiedUserId}/model-${crypto.randomUUID()}.jpg`;
 
   const { error: uploadErr } = await supabase.storage
     .from(MODEL_BUCKET)
     .upload(path, blob, { contentType: "image/jpeg", upsert: true });
 
-  if (uploadErr) throw uploadErr;
+  if (uploadErr) {
+    throw new Error(`Erro ao enviar foto da modelo: ${uploadErr.message}`);
+  }
 
   const { error: profileErr } = await supabase
     .from("profiles")
     .update({ default_model_url: path, updated_at: new Date().toISOString() })
-    .eq("id", userId);
+    .eq("id", verifiedUserId);
 
   if (profileErr) throw profileErr;
 
@@ -142,12 +166,16 @@ export async function createWardrobeItem(params: {
   cutoutBlob?: Blob | null;
 }): Promise<WardrobeItem> {
   const supabase = createClient();
+  const verifiedUserId = await ensureVerifiedUserId();
   const baseId = crypto.randomUUID();
-  const origPath = `${params.userId}/${baseId}-orig.jpg`;
+  const origPath = `${verifiedUserId}/${baseId}-orig.jpg`;
 
+  const rawMime = (params.originalBlob.type || "").toLowerCase();
   const origType =
-    params.originalBlob.type && params.originalBlob.type.startsWith("image/")
-      ? params.originalBlob.type
+    rawMime === "image/jpg"
+      ? "image/jpeg"
+      : rawMime.startsWith("image/")
+      ? rawMime
       : "image/jpeg";
 
   const { error: origErr } = await supabase.storage
@@ -164,20 +192,22 @@ export async function createWardrobeItem(params: {
 
   let cutoutPath: string | null = null;
   if (params.cutoutBlob) {
-    cutoutPath = `${params.userId}/${baseId}-cutout.png`;
+    cutoutPath = `${verifiedUserId}/${baseId}-cutout.png`;
     const { error: cutErr } = await supabase.storage
       .from(WARDROBE_BUCKET)
       .upload(cutoutPath, params.cutoutBlob, {
         contentType: "image/png",
         upsert: false,
       });
-    if (cutErr) throw cutErr;
+    if (cutErr) {
+      throw new Error(`Erro ao enviar recorte: ${cutErr.message}`);
+    }
   }
 
   const { data, error } = await supabase
     .from("wardrobe_items")
     .insert({
-      user_id: params.userId,
+      user_id: verifiedUserId,
       name: params.name.trim(),
       brand: params.brand.trim(),
       category: params.category,
@@ -190,15 +220,24 @@ export async function createWardrobeItem(params: {
     .select("*")
     .single();
 
-  if (error || !data) throw error || new Error("Erro ao salvar peça.");
+  if (error || !data) {
+    throw new Error(error?.message || "Erro ao salvar peça no banco.");
+  }
 
-  const signed = await resolveBucketPaths(
-    WARDROBE_BUCKET,
-    [origPath, cutoutPath].filter(Boolean) as string[]
-  );
+  const { data: signedOrig } = await supabase.storage
+    .from(WARDROBE_BUCKET)
+    .createSignedUrl(origPath, 3600);
 
-  const originalUrl = signed.get(origPath) || origPath;
-  const cutoutUrl = cutoutPath ? signed.get(cutoutPath) || cutoutPath : null;
+  let cutoutUrl: string | null = null;
+  if (cutoutPath) {
+    const { data: signedCut } = await supabase.storage
+      .from(WARDROBE_BUCKET)
+      .createSignedUrl(cutoutPath, 3600);
+    cutoutUrl = signedCut?.signedUrl || null;
+  }
+
+  const originalUrl =
+    signedOrig?.signedUrl || URL.createObjectURL(params.originalBlob);
 
   return {
     ...data,
@@ -209,12 +248,13 @@ export async function createWardrobeItem(params: {
 }
 
 export async function saveItemCutout(
-  userId: string,
+  _userId: string,
   itemId: string,
   cutoutBlob: Blob
 ): Promise<{ cutoutPath: string; cutoutUrl: string }> {
   const supabase = createClient();
-  const cutoutPath = `${userId}/${itemId}-${Date.now()}-cutout.png`;
+  const verifiedUserId = await ensureVerifiedUserId();
+  const cutoutPath = `${verifiedUserId}/${itemId}-${Date.now()}-cutout.png`;
 
   const { error: upErr } = await supabase.storage
     .from(WARDROBE_BUCKET)
@@ -222,7 +262,9 @@ export async function saveItemCutout(
       contentType: "image/png",
       upsert: true,
     });
-  if (upErr) throw upErr;
+  if (upErr) {
+    throw new Error(`Erro ao salvar imagem sem fundo: ${upErr.message}`);
+  }
 
   const { error: dbErr } = await supabase
     .from("wardrobe_items")
@@ -231,14 +273,17 @@ export async function saveItemCutout(
       is_prettified: true,
     })
     .eq("id", itemId)
-    .eq("user_id", userId);
+    .eq("user_id", verifiedUserId);
 
-  if (dbErr) throw dbErr;
+  if (dbErr) throw new Error(dbErr.message);
 
-  const signed = await resolveBucketPaths(WARDROBE_BUCKET, [cutoutPath]);
+  const { data: signedCut } = await supabase.storage
+    .from(WARDROBE_BUCKET)
+    .createSignedUrl(cutoutPath, 3600);
+
   return {
     cutoutPath,
-    cutoutUrl: signed.get(cutoutPath) || cutoutPath,
+    cutoutUrl: signedCut?.signedUrl || URL.createObjectURL(cutoutBlob),
   };
 }
 
@@ -312,6 +357,7 @@ export async function saveLookToDatabase(params: {
   layers: CollageLayer[];
 }): Promise<SavedLook> {
   const supabase = createClient();
+  const verifiedUserId = await ensureVerifiedUserId();
 
   let storedModelPath = params.modelImagePath || "/models/lais-leal.jpg";
 
@@ -319,7 +365,7 @@ export async function saveLookToDatabase(params: {
     const res = await fetch(params.tryOnDataUrl);
     const tryOnBlob = await res.blob();
     const ext = tryOnBlob.type === "image/png" ? "png" : "jpg";
-    const uploadPath = `${params.userId}/tryon-${crypto.randomUUID()}.${ext}`;
+    const uploadPath = `${verifiedUserId}/tryon-${crypto.randomUUID()}.${ext}`;
     const { error: upErr } = await supabase.storage
       .from(MODEL_BUCKET)
       .upload(uploadPath, tryOnBlob, {
@@ -334,7 +380,7 @@ export async function saveLookToDatabase(params: {
   const { data: lookData, error: lookErr } = await supabase
     .from("looks")
     .insert({
-      user_id: params.userId,
+      user_id: verifiedUserId,
       name: params.name.trim(),
       occasion: params.occasion.trim(),
       notes: params.notes?.trim() || "",
@@ -346,7 +392,7 @@ export async function saveLookToDatabase(params: {
   if (lookErr || !lookData) throw lookErr || new Error("Erro ao salvar look.");
 
   const rows = params.layers.map((layer) => ({
-    user_id: params.userId,
+    user_id: verifiedUserId,
     look_id: lookData.id,
     wardrobe_item_id: layer.wardrobe_item_id,
     pos_x: layer.pos_x,
