@@ -1,0 +1,140 @@
+export type ClothingCategory =
+  | "top"
+  | "bottom"
+  | "dress"
+  | "shoes"
+  | "outerwear"
+  | "bag"
+  | "accessory";
+
+export interface CategoryMeta {
+  id: ClothingCategory;
+  label: string;
+  emoji: string;
+  defaultPos: { x: number; y: number; scale: number; zIndex: number };
+}
+
+export const CLOTHING_CATEGORIES: CategoryMeta[] = [
+  {
+    id: "top",
+    label: "Camisa / Blusa",
+    emoji: "👚",
+    defaultPos: { x: 50, y: 36, scale: 0.9, zIndex: 3 },
+  },
+  {
+    id: "bottom",
+    label: "Short / Saia / Calça",
+    emoji: "🩳",
+    defaultPos: { x: 50, y: 60, scale: 0.9, zIndex: 2 },
+  },
+  {
+    id: "dress",
+    label: "Vestido",
+    emoji: "👗",
+    defaultPos: { x: 50, y: 46, scale: 1.05, zIndex: 3 },
+  },
+  {
+    id: "outerwear",
+    label: "Casaco / Blazer",
+    emoji: "🧥",
+    defaultPos: { x: 50, y: 38, scale: 0.95, zIndex: 4 },
+  },
+  {
+    id: "shoes",
+    label: "Calçado",
+    emoji: "👠",
+    defaultPos: { x: 50, y: 82, scale: 0.68, zIndex: 5 },
+  },
+  {
+    id: "bag",
+    label: "Bolsa",
+    emoji: "👜",
+    defaultPos: { x: 74, y: 58, scale: 0.62, zIndex: 6 },
+  },
+  {
+    id: "accessory",
+    label: "Acessório",
+    emoji: "🎀",
+    defaultPos: { x: 28, y: 26, scale: 0.55, zIndex: 7 },
+  },
+];
+
+export interface WardrobeItem {
+  id: string;
+  user_id: string;
+  name: string;
+  brand: string;
+  category: ClothingCategory;
+  color: string;
+  occasions: string[];
+  original_image_path: string;
+  cutout_image_path: string | null;
+  is_prettified: boolean;
+  created_at: string;
+  /** Resolved client-side via signed URL */
+  display_url?: string;
+  original_url?: string;
+  cutout_url?: string | null;
+}
+
+export interface CollageLayer {
+  localId: string;
+  wardrobe_item_id: string;
+  pos_x: number;
+  pos_y: number;
+  scale: number;
+  rotation: number;
+  z_index: number;
+  use_cutout: boolean;
+}
+
+export interface SavedLookItem {
+  id: string;
+  look_id: string;
+  wardrobe_item_id: string;
+  pos_x: number;
+  pos_y: number;
+  scale: number;
+  rotation: number;
+  z_index: number;
+  use_cutout: boolean;
+}
+
+export interface SavedLook {
+  id: string;
+  user_id: string;
+  name: string;
+  occasion: string;
+  notes: string;
+  model_image_path: string;
+  created_at: string;
+  updated_at: string;
+  look_items: SavedLookItem[];
+  resolved_model_url?: string;
+}
+
+export interface StylistMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  suggested_item_ids: string[];
+  occasion: string;
+  created_at: string;
+}
+
+export interface UserProfile {
+  id: string;
+  username: string;
+  display_name: string;
+  default_model_url: string;
+  resolved_model_url?: string;
+}
+
+export const OCCASION_CHIPS = [
+  "Jantar Romântico",
+  "Brunch",
+  "Festa / Balada",
+  "Casual Chic",
+  "Trabalho",
+  "Praia / Resort",
+] as const;

@@ -1,0 +1,147 @@
+@import "tailwindcss";
+
+:root {
+  --bg-blush-1: #fff6fa;
+  --bg-blush-2: #ffe3f0;
+  --bg-blush-3: #ffd2e7;
+  --ink-plum: #3b0d23;
+  --ink-rosewood: #7d3b59;
+  --barbie-pink: #ff2e8b;
+  --barbie-deep: #d6126b;
+  --barbie-soft: #ff94c6;
+  --glass-bg: rgba(255, 255, 255, 0.58);
+  --glass-bg-strong: rgba(255, 255, 255, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.85);
+  --glass-rose-border: rgba(255, 46, 139, 0.16);
+}
+
+html {
+  color-scheme: light;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+  background-color: #ffe3f0;
+  color: var(--ink-plum);
+}
+
+body {
+  min-height: 100dvh;
+  overscroll-behavior: none;
+  font-family: var(--font-jakarta), system-ui, sans-serif;
+  background:
+    radial-gradient(circle at 12% 10%, rgba(255, 138, 198, 0.42) 0%, transparent 45%),
+    radial-gradient(circle at 88% 14%, rgba(255, 46, 139, 0.22) 0%, transparent 42%),
+    radial-gradient(circle at 75% 88%, rgba(255, 179, 217, 0.52) 0%, transparent 48%),
+    linear-gradient(155deg, #fff6fa 0%, #ffe6f2 52%, #ffd6ea 100%);
+  background-attachment: fixed;
+  color: var(--ink-plum);
+}
+
+/* Impede zoom automático do iOS Safari ao focar inputs */
+input,
+textarea,
+select {
+  font-size: 16px;
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+button,
+[role="button"],
+.control-noselect {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.font-display {
+  font-family: var(--font-syne), system-ui, sans-serif;
+}
+
+.font-mono-tag {
+  font-family: var(--font-jetbrains), monospace;
+}
+
+/* Superfícies Material Expressivo + Vidro Barbie */
+.glass-surface {
+  background: var(--glass-bg);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    0 12px 32px -10px rgba(214, 18, 107, 0.14),
+    0 4px 12px -2px rgba(255, 46, 139, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.glass-surface-strong {
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(28px) saturate(195%);
+  -webkit-backdrop-filter: blur(28px) saturate(195%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    0 18px 40px -12px rgba(214, 18, 107, 0.18),
+    0 6px 16px -4px rgba(255, 46, 139, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.glass-pill {
+  background: rgba(255, 255, 255, 0.66);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 6px 18px -6px rgba(214, 18, 107, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.barbie-gradient-btn {
+  background: linear-gradient(135deg, #ff54a4 0%, #ff2e8b 52%, #d8116b 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 10px 24px -6px rgba(255, 46, 139, 0.48),
+    inset 0 1px 1px rgba(255, 255, 255, 0.45);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms ease;
+}
+
+.barbie-gradient-btn:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .barbie-gradient-btn:hover {
+    box-shadow:
+      0 14px 28px -6px rgba(255, 46, 139, 0.58),
+      inset 0 1px 1px rgba(255, 255, 255, 0.55);
+    transform: translateY(-1px);
+  }
+}
+
+/* Fundo xadrez sutil para evidenciar transparência de peças recortadas */
+.cutout-checker {
+  background-image:
+    linear-gradient(45deg, rgba(255, 46, 139, 0.06) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 46, 139, 0.06) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 46, 139, 0.06) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 46, 139, 0.06) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+/* Safe area helpers para iPhone Notch / Dynamic Island / Home Indicator */
+.safe-pt {
+  padding-top: max(12px, env(safe-area-inset-top, 0px));
+}
+
+.safe-pb {
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+}
+
+.scroll-contain {
+  overscroll-behavior: contain;
+}
