@@ -15,9 +15,19 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   username TEXT NOT NULL UNIQUE,
   display_name TEXT NOT NULL DEFAULT 'Lais Leal',
-  default_model_url TEXT NOT NULL DEFAULT '/models/lais-leal.jpg',
+  default_model_url TEXT NOT NULL DEFAULT '/models/lais-frontal.jpg',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Fotos de modelo personalizadas da usuária (além das fotos frontal e lateral padrão)
+CREATE TABLE IF NOT EXISTS public.model_photos (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  label TEXT NOT NULL DEFAULT 'Minha Foto',
+  image_path TEXT NOT NULL,
+  is_default BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- Peças do guarda-roupa escaneadas
@@ -75,6 +85,7 @@ CREATE TABLE IF NOT EXISTS public.stylist_messages (
 );
 
 -- Índices para performance
+CREATE INDEX IF NOT EXISTS idx_model_photos_user_id ON public.model_photos(user_id);
 CREATE INDEX IF NOT EXISTS idx_wardrobe_items_user_id ON public.wardrobe_items(user_id);
 CREATE INDEX IF NOT EXISTS idx_looks_user_id ON public.looks(user_id);
 CREATE INDEX IF NOT EXISTS idx_look_items_look_id ON public.look_items(look_id);
@@ -86,6 +97,7 @@ CREATE INDEX IF NOT EXISTS idx_stylist_messages_user_id ON public.stylist_messag
 -- ============================================================================
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.model_photos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.wardrobe_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.looks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.look_items ENABLE ROW LEVEL SECURITY;
@@ -112,6 +124,28 @@ DROP POLICY IF EXISTS "Users can delete own profile" ON public.profiles;
 CREATE POLICY "Users can delete own profile"
 ON public.profiles FOR DELETE TO authenticated
 USING (auth.uid() = id);
+
+-- Policies: model_photos
+DROP POLICY IF EXISTS "Users can view own model photos" ON public.model_photos;
+CREATE POLICY "Users can view own model photos"
+ON public.model_photos FOR SELECT TO authenticated
+USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can insert own model photos" ON public.model_photos;
+CREATE POLICY "Users can insert own model photos"
+ON public.model_photos FOR INSERT TO authenticated
+WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can update own model photos" ON public.model_photos;
+CREATE POLICY "Users can update own model photos"
+ON public.model_photos FOR UPDATE TO authenticated
+USING (auth.uid() = user_id)
+WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can delete own model photos" ON public.model_photos;
+CREATE POLICY "Users can delete own model photos"
+ON public.model_photos FOR DELETE TO authenticated
+USING (auth.uid() = user_id);
 
 -- Policies: wardrobe_items
 DROP POLICY IF EXISTS "Users can view own wardrobe items" ON public.wardrobe_items;
@@ -279,7 +313,7 @@ BEGIN
     NEW.id,
     LOWER(derived_username),
     COALESCE(NEW.raw_user_meta_data->>'display_name', INITCAP(derived_username)),
-    '/models/lais-leal.jpg'
+    '/models/lais-frontal.jpg'
   )
   ON CONFLICT (id) DO NOTHING;
 
@@ -367,6 +401,6 @@ BEGIN
   END IF;
 
   INSERT INTO public.profiles (id, username, display_name, default_model_url)
-  VALUES (target_user_id, 'laisleal', 'Lais Leal', '/models/lais-leal.jpg')
+  VALUES (target_user_id, 'laisleal', 'Lais Leal', '/models/lais-frontal.jpg')
   ON CONFLICT (id) DO NOTHING;
 END $$;

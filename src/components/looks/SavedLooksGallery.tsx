@@ -61,7 +61,7 @@ export function SavedLooksGallery({
           <div className="relative mb-3 aspect-[3/4] w-full overflow-hidden rounded-[22px] border border-white/85 bg-[#ffeaf3]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={look.resolved_model_url || "/models/lais-leal.jpg"}
+              src={look.resolved_model_url || "/models/lais-frontal.jpg"}
               alt={look.name}
               className="h-full w-full object-cover object-top"
             />

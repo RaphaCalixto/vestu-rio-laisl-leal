@@ -7,6 +7,8 @@ import {
   ArrowUp,
   BookmarkCheck,
   Camera,
+  ChevronLeft,
+  ChevronRight,
   Eraser,
   Layers,
   Plus,
@@ -22,6 +24,7 @@ import {
   CLOTHING_CATEGORIES,
   OCCASION_CHIPS,
   type CollageLayer,
+  type ModelPhotoOption,
   type WardrobeItem,
 } from "@/types/wardrobe";
 
@@ -29,16 +32,20 @@ interface CollageStudioProps {
   items: WardrobeItem[];
   layers: CollageLayer[];
   setLayers: React.Dispatch<React.SetStateAction<CollageLayer[]>>;
-  modelImageUrl: string;
+  modelPhotos: ModelPhotoOption[];
+  activeModelIndex: number;
+  setActiveModelIndex: React.Dispatch<React.SetStateAction<number>>;
   tryOnResultUrl: string | null;
   setTryOnResultUrl: React.Dispatch<React.SetStateAction<string | null>>;
-  onUploadModelPhoto: (file: File) => Promise<void>;
-  onResetModelPhoto: () => Promise<void>;
+  onAddModelPhoto: (file: File) => Promise<void>;
+  onDeleteModelPhoto: (photo: ModelPhotoOption) => Promise<void>;
+  onTryOnSuccess: () => void;
   onSaveLook: (payload: {
     name: string;
     occasion: string;
     notes: string;
     tryOnDataUrl: string | null;
+    modelImagePath: string;
   }) => Promise<void>;
   onOpenScanner: () => void;
 }
@@ -47,11 +54,14 @@ export function CollageStudio({
   items,
   layers,
   setLayers,
-  modelImageUrl,
+  modelPhotos,
+  activeModelIndex,
+  setActiveModelIndex,
   tryOnResultUrl,
   setTryOnResultUrl,
-  onUploadModelPhoto,
-  onResetModelPhoto,
+  onAddModelPhoto,
+  onDeleteModelPhoto,
+  onTryOnSuccess,
   onSaveLook,
   onOpenScanner,
 }: CollageStudioProps) {
@@ -77,6 +87,24 @@ export function CollageStudio({
   const [lookNotes, setLookNotes] = useState("");
   const [savingLook, setSavingLook] = useState(false);
   const [uploadingModel, setUploadingModel] = useState(false);
+
+  const activeModel =
+    modelPhotos[activeModelIndex] ||
+    modelPhotos[0] || {
+      id: "builtin-frontal",
+      label: "Lais • Frontal",
+      image_path: "/models/lais-frontal.jpg",
+      resolved_url: "/models/lais-frontal.jpg",
+      is_builtin: true,
+    };
+
+  const handleCycleModel = (delta: number) => {
+    if (modelPhotos.length <= 1) return;
+    setTryOnResultUrl(null);
+    setActiveModelIndex(
+      (prev) => (prev + delta + modelPhotos.length) % modelPhotos.length
+    );
+  };
 
   const itemMap = new Map(items.map((i) => [i.id, i]));
   const selectedLayer = layers.find((l) => l.localId === selectedLocalId) || null;
@@ -148,7 +176,7 @@ export function CollageStudio({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          personImageUrl: modelImageUrl || "/models/lais-leal.jpg",
+          personImageUrl: activeModel.resolved_url || "/models/lais-frontal.jpg",
           garments: payloadGarments,
         }),
       });
@@ -167,6 +195,7 @@ export function CollageStudio({
 
       setTryOnResultUrl(data.imageDataUrl);
       setTryOnProvider(data.provider || null);
+      onTryOnSuccess();
     } catch (err) {
       setTryOnError(
         err instanceof Error
@@ -221,7 +250,7 @@ export function CollageStudio({
     if (!file) return;
     setUploadingModel(true);
     try {
-      await onUploadModelPhoto(file);
+      await onAddModelPhoto(file);
       setTryOnResultUrl(null);
     } finally {
       setUploadingModel(false);
@@ -239,6 +268,7 @@ export function CollageStudio({
         occasion: lookOccasion.trim(),
         notes: lookNotes.trim(),
         tryOnDataUrl: tryOnResultUrl,
+        modelImagePath: activeModel.image_path,
       });
       setSaveOpen(false);
       setLookName("");
@@ -400,34 +430,34 @@ export function CollageStudio({
 
                 <div className="glass-pill relative inline-flex cursor-pointer items-center gap-1 overflow-hidden rounded-full px-3 py-1.5 text-xs font-bold text-[#3b0d23] active:scale-95">
                   <Camera className="h-3.5 w-3.5 text-[#ff2e8b]" />
-                  <span>{uploadingModel ? "..." : "Foto"}</span>
+                  <span>{uploadingModel ? "..." : "+ Foto"}</span>
                   <input
                     type="file"
                     accept="image/*,.heic,.heif"
                     onChange={handleModelFile}
                     disabled={uploadingModel}
-                    aria-label="Trocar foto da modelo"
+                    aria-label="Adicionar nova foto de modelo"
                     className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                   />
                 </div>
 
-                {modelImageUrl !== "/models/lais-leal.jpg" && (
+                {!activeModel.is_builtin && (
                   <button
                     type="button"
                     onClick={() => {
                       setTryOnResultUrl(null);
-                      void onResetModelPhoto();
+                      void onDeleteModelPhoto(activeModel);
                     }}
-                    title="Voltar para foto padrão da Lais"
-                    className="glass-pill flex h-8 w-8 items-center justify-center rounded-full text-[#7d3b59] active:scale-95"
+                    title="Remover esta foto de modelo"
+                    className="glass-pill flex h-8 w-8 items-center justify-center rounded-full text-rose-600 active:scale-95"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 )}
               </div>
             </div>
 
-            {/* Canvas da Modelo */}
+            {/* Canvas da Modelo + Seletor Lateral de Fotos */}
             <div
               ref={canvasRef}
               onClick={() => setSelectedLocalId(null)}
@@ -438,12 +468,66 @@ export function CollageStudio({
                 src={
                   studioMode === "ai" && tryOnResultUrl
                     ? tryOnResultUrl
-                    : modelImageUrl || "/models/lais-leal.jpg"
+                    : activeModel.resolved_url || "/models/lais-frontal.jpg"
                 }
-                alt="Modelo Lais Leal"
+                alt={activeModel.label}
                 draggable={false}
                 className="pointer-events-none h-full w-full select-none object-cover object-top"
               />
+
+              {/* Setas laterais para trocar entre Frontal / Lateral / Fotos enviadas */}
+              {modelPhotos.length > 1 && !generatingTryOn && (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleCycleModel(-1);
+                    }}
+                    aria-label="Foto de modelo anterior"
+                    className="glass-surface-strong absolute top-1/2 left-2.5 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-[#3b0d23] transition active:scale-90"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleCycleModel(1);
+                    }}
+                    aria-label="Próxima foto de modelo"
+                    className="glass-surface-strong absolute top-1/2 right-2.5 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-[#3b0d23] transition active:scale-90"
+                  >
+                    <ChevronRight className="h-5 w-5" />
+                  </button>
+
+                  {/* Indicador de qual foto está ativa */}
+                  <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-1.5">
+                    <span className="glass-surface-strong rounded-full px-3 py-1 text-[11px] font-bold text-[#3b0d23]">
+                      {activeModel.label} ({activeModelIndex + 1}/{modelPhotos.length})
+                    </span>
+                    <div className="pointer-events-auto flex items-center gap-1.5">
+                      {modelPhotos.map((mp, idx) => (
+                        <button
+                          key={mp.id}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setTryOnResultUrl(null);
+                            setActiveModelIndex(idx);
+                          }}
+                          aria-label={`Selecionar ${mp.label}`}
+                          className={`h-2 rounded-full transition-all ${
+                            idx === activeModelIndex
+                              ? "w-5 bg-[#ff2e8b]"
+                              : "w-2 bg-white/80"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
 
               {studioMode === "ai" && tryOnResultUrl && (
                 <div className="absolute top-3 left-3 flex items-center gap-1.5">

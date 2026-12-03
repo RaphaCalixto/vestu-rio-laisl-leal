@@ -13,28 +13,31 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
+  addCustomModelPhoto,
   createWardrobeItem,
+  deleteCustomModelPhoto,
   deleteSavedLook,
   deleteWardrobeItem,
+  fetchCustomModelPhotos,
   fetchSavedLooks,
   fetchStylistMessages,
   fetchUserProfile,
   fetchWardrobeItems,
   insertStylistMessage,
-  resetDefaultModelPhoto,
   saveItemCutout,
   saveLookToDatabase,
   updateWardrobeItemMeta,
-  uploadModelPhoto,
 } from "@/lib/wardrobe-service";
 import {
   removeBackgroundClean,
   resizeImageToBlob,
 } from "@/lib/image-processing";
 import {
+  BUILTIN_MODEL_PHOTOS,
   CLOTHING_CATEGORIES,
   type ClothingCategory,
   type CollageLayer,
+  type ModelPhotoOption,
   type SavedLook,
   type StylistMessage,
   type UserProfile,
@@ -64,6 +67,9 @@ export function AtelierApp() {
   const [messages, setMessages] = useState<StylistMessage[]>([]);
   const [layers, setLayers] = useState<CollageLayer[]>([]);
   const [tryOnResultUrl, setTryOnResultUrl] = useState<string | null>(null);
+  const [modelPhotos, setModelPhotos] =
+    useState<ModelPhotoOption[]>(BUILTIN_MODEL_PHOTOS);
+  const [activeModelIndex, setActiveModelIndex] = useState(0);
 
   const [scannerOpen, setScannerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -72,16 +78,20 @@ export function AtelierApp() {
   );
   const [toast, setToast] = useState<string | null>(null);
 
+  const [lunaVisible, setLunaVisible] = useState(false);
+  const [lunaMood, setLunaMood] = useState<LunaMood>("building");
   const [lunaPhrase, setLunaPhrase] = useState("Tá linda, Mamãee! 💖");
   const [lunaPhotoIndex, setLunaPhotoIndex] = useState(0);
   const prevLayerCountRef = React.useRef(0);
 
   const triggerLuna = useCallback((mood: LunaMood) => {
+    setLunaMood(mood);
     setLunaPhrase((current) => {
       const next = pickRandomLunaPhrase(mood, current);
       setLunaPhotoIndex(next.photoIndex);
       return next.phrase;
     });
+    setLunaVisible(true);
   }, []);
 
   useEffect(() => {
@@ -91,16 +101,6 @@ export function AtelierApp() {
     prevLayerCountRef.current = layers.length;
   }, [layers.length, triggerLuna]);
 
-  useEffect(() => {
-    const moodMap: Record<ActiveTab, LunaMood> = {
-      closet: "closet",
-      studio: "building",
-      looks: "saved",
-      stylist: "stylist",
-    };
-    triggerLuna(moodMap[activeTab]);
-  }, [activeTab, triggerLuna]);
-
   const showToast = useCallback((text: string) => {
     setToast(text);
     setTimeout(() => {
@@ -109,16 +109,19 @@ export function AtelierApp() {
   }, []);
 
   const loadWorkspaceData = useCallback(async (uid: string) => {
-    const [prof, wardrobe, savedLooks, chat] = await Promise.all([
+    const [prof, wardrobe, savedLooks, chat, customModels] = await Promise.all([
       fetchUserProfile(uid),
       fetchWardrobeItems(uid),
       fetchSavedLooks(uid),
       fetchStylistMessages(uid),
+      fetchCustomModelPhotos(uid),
     ]);
     setProfile(prof);
     setItems(wardrobe);
     setLooks(savedLooks);
     setMessages(chat);
+    setModelPhotos([...BUILTIN_MODEL_PHOTOS, ...customModels]);
+    setActiveModelIndex(0);
   }, []);
 
   useEffect(() => {
@@ -194,6 +197,7 @@ export function AtelierApp() {
     });
     setItems((prev) => [created, ...prev]);
     showToast(`"${created.name}" adicionada ao closet!`);
+    triggerLuna("closet");
   };
 
   const handlePrettifyExisting = async (item: WardrobeItem) => {
@@ -267,35 +271,37 @@ export function AtelierApp() {
     showToast(`"${item.name}" colocada na modelo!`);
   };
 
-  const handleUploadModelPhoto = async (file: File) => {
+  const handleAddModelPhoto = async (file: File) => {
     if (!userId) return;
     try {
-      const resized = await resizeImageToBlob(file, 1400, "image/jpeg", 0.9);
-      const { path, signedUrl } = await uploadModelPhoto(userId, resized);
-      setProfile((prev) =>
-        prev
-          ? { ...prev, default_model_url: path, resolved_model_url: signedUrl }
-          : prev
+      const resized = await resizeImageToBlob(file, 1200, "image/jpeg", 0.88);
+      const customCount = modelPhotos.filter((m) => !m.is_builtin).length + 1;
+      const added = await addCustomModelPhoto(resized, `Minha Foto ${customCount}`);
+      setModelPhotos((prev) => {
+        const next = [...prev, added];
+        setActiveModelIndex(next.length - 1);
+        return next;
+      });
+      showToast("Nova foto da modelo salva!");
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível salvar a foto da modelo."
       );
-      showToast("Foto da modelo atualizada!");
-    } catch {
-      showToast("Não foi possível atualizar a foto da modelo.");
     }
   };
 
-  const handleResetModelPhoto = async () => {
-    if (!userId) return;
-    await resetDefaultModelPhoto(userId);
-    setProfile((prev) =>
-      prev
-        ? {
-            ...prev,
-            default_model_url: "/models/lais-leal.jpg",
-            resolved_model_url: "/models/lais-leal.jpg",
-          }
-        : prev
-    );
-    showToast("Foto padrão da Lais restaurada!");
+  const handleDeleteModelPhoto = async (photo: ModelPhotoOption) => {
+    if (!userId || photo.is_builtin) return;
+    try {
+      await deleteCustomModelPhoto(photo);
+      setModelPhotos((prev) => prev.filter((p) => p.id !== photo.id));
+      setActiveModelIndex(0);
+      showToast("Foto da modelo removida.");
+    } catch {
+      showToast("Não foi possível remover a foto.");
+    }
   };
 
   const handleSaveLook = async (payload: {
@@ -303,6 +309,7 @@ export function AtelierApp() {
     occasion: string;
     notes: string;
     tryOnDataUrl: string | null;
+    modelImagePath: string;
   }) => {
     if (!userId || layers.length === 0) return;
     const saved = await saveLookToDatabase({
@@ -310,7 +317,7 @@ export function AtelierApp() {
       name: payload.name,
       occasion: payload.occasion,
       notes: payload.notes,
-      modelImagePath: profile?.default_model_url || "/models/lais-leal.jpg",
+      modelImagePath: payload.modelImagePath || "/models/lais-frontal.jpg",
       tryOnDataUrl: payload.tryOnDataUrl,
       layers,
     });
@@ -476,7 +483,10 @@ export function AtelierApp() {
             <div className="h-10 w-10 overflow-hidden rounded-full border-2 border-white shadow-sm">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={profile?.resolved_model_url || "/models/lais-leal.jpg"}
+                src={
+                  modelPhotos[activeModelIndex]?.resolved_url ||
+                  "/models/lais-frontal.jpg"
+                }
                 alt="Lais Leal"
                 className="h-full w-full object-cover object-top"
               />
@@ -517,19 +527,11 @@ export function AtelierApp() {
 
             <LunaMascot
               variant="inline-nav"
+              visible={lunaVisible}
               phrase={lunaPhrase}
               photoIndex={lunaPhotoIndex}
-              onNextPhrase={() =>
-                triggerLuna(
-                  activeTab === "studio"
-                    ? "building"
-                    : activeTab === "looks"
-                    ? "saved"
-                    : activeTab === "stylist"
-                    ? "stylist"
-                    : "closet"
-                )
-              }
+              onNextPhrase={() => triggerLuna(lunaMood)}
+              onDismiss={() => setLunaVisible(false)}
             />
           </div>
 
@@ -550,19 +552,11 @@ export function AtelierApp() {
 
         <LunaMascot
           variant="mobile-bar"
+          visible={lunaVisible}
           phrase={lunaPhrase}
           photoIndex={lunaPhotoIndex}
-          onNextPhrase={() =>
-            triggerLuna(
-              activeTab === "studio"
-                ? "building"
-                : activeTab === "looks"
-                ? "saved"
-                : activeTab === "stylist"
-                ? "stylist"
-                : "closet"
-            )
-          }
+          onNextPhrase={() => triggerLuna(lunaMood)}
+          onDismiss={() => setLunaVisible(false)}
         />
       </header>
 
@@ -675,13 +669,14 @@ export function AtelierApp() {
             items={items}
             layers={layers}
             setLayers={setLayers}
-            modelImageUrl={
-              profile?.resolved_model_url || "/models/lais-leal.jpg"
-            }
+            modelPhotos={modelPhotos}
+            activeModelIndex={activeModelIndex}
+            setActiveModelIndex={setActiveModelIndex}
             tryOnResultUrl={tryOnResultUrl}
             setTryOnResultUrl={setTryOnResultUrl}
-            onUploadModelPhoto={handleUploadModelPhoto}
-            onResetModelPhoto={handleResetModelPhoto}
+            onAddModelPhoto={handleAddModelPhoto}
+            onDeleteModelPhoto={handleDeleteModelPhoto}
+            onTryOnSuccess={() => triggerLuna("building")}
             onSaveLook={handleSaveLook}
             onOpenScanner={() => setScannerOpen(true)}
           />

@@ -113,7 +113,7 @@ export function AuthScreen({ onSuccess }: AuthScreenProps) {
               <div className="h-16 w-16 overflow-hidden rounded-[22px] border-2 border-white shadow-lg shadow-pink-500/20">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="/models/lais-leal.jpg"
+                  src="/models/lais-frontal.jpg"
                   alt="Lais Leal"
                   className="h-full w-full object-cover object-top"
                 />

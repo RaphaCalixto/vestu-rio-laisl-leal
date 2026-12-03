@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/client";
 import type {
   ClothingCategory,
   CollageLayer,
+  ModelPhotoOption,
   SavedLook,
   StylistMessage,
   UserProfile,
@@ -69,10 +70,10 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile | nu
 
   if (error || !data) return null;
 
-  let resolvedModel = data.default_model_url || "/models/lais-leal.jpg";
+  let resolvedModel = data.default_model_url || "/models/lais-frontal.jpg";
   if (!resolvedModel.startsWith("/") && !resolvedModel.startsWith("http")) {
     const signed = await resolveBucketPaths(MODEL_BUCKET, [resolvedModel]);
-    resolvedModel = signed.get(resolvedModel) || "/models/lais-leal.jpg";
+    resolvedModel = signed.get(resolvedModel) || "/models/lais-frontal.jpg";
   }
 
   return {
@@ -81,47 +82,104 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile | nu
   };
 }
 
-export async function uploadModelPhoto(
-  _userId: string,
-  blob: Blob
-): Promise<{ path: string; signedUrl: string }> {
+export async function fetchCustomModelPhotos(
+  userId: string
+): Promise<ModelPhotoOption[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("model_photos")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (error || !data || data.length === 0) return [];
+
+  const paths = data.map((row) => row.image_path).filter(Boolean) as string[];
+  const signedMap = await resolveBucketPaths(MODEL_BUCKET, paths);
+
+  return data.map((row) => ({
+    id: row.id,
+    label: row.label || "Minha Foto",
+    image_path: row.image_path,
+    resolved_url: signedMap.get(row.image_path) || row.image_path,
+    is_builtin: false,
+  }));
+}
+
+export async function addCustomModelPhoto(
+  blob: Blob,
+  label = "Minha Foto"
+): Promise<ModelPhotoOption> {
   const supabase = createClient();
   const verifiedUserId = await ensureVerifiedUserId();
   const path = `${verifiedUserId}/model-${crypto.randomUUID()}.jpg`;
 
   const { error: uploadErr } = await supabase.storage
     .from(MODEL_BUCKET)
-    .upload(path, blob, { contentType: "image/jpeg", upsert: true });
+    .upload(path, blob, { contentType: "image/jpeg", upsert: false });
 
   if (uploadErr) {
     throw new Error(`Erro ao enviar foto da modelo: ${uploadErr.message}`);
   }
 
-  const { error: profileErr } = await supabase
-    .from("profiles")
-    .update({ default_model_url: path, updated_at: new Date().toISOString() })
-    .eq("id", verifiedUserId);
+  const { data: inserted, error: dbErr } = await supabase
+    .from("model_photos")
+    .insert({
+      user_id: verifiedUserId,
+      label,
+      image_path: path,
+      is_default: false,
+    })
+    .select("*")
+    .single();
 
-  if (profileErr) throw profileErr;
+  if (dbErr) {
+    // Fallback se a tabela model_photos ainda não foi criada no SQL Editor
+    await supabase
+      .from("profiles")
+      .update({ default_model_url: path, updated_at: new Date().toISOString() })
+      .eq("id", verifiedUserId);
+
+    const signed = await resolveBucketPaths(MODEL_BUCKET, [path]);
+    return {
+      id: `temp-${Date.now()}`,
+      label,
+      image_path: path,
+      resolved_url: signed.get(path) || URL.createObjectURL(blob),
+      is_builtin: false,
+    };
+  }
 
   const signed = await resolveBucketPaths(MODEL_BUCKET, [path]);
   return {
-    path,
-    signedUrl: signed.get(path) || "/models/lais-leal.jpg",
+    id: inserted.id,
+    label: inserted.label || label,
+    image_path: inserted.image_path,
+    resolved_url: signed.get(path) || URL.createObjectURL(blob),
+    is_builtin: false,
   };
 }
 
-export async function resetDefaultModelPhoto(userId: string): Promise<void> {
+export async function deleteCustomModelPhoto(
+  photo: ModelPhotoOption
+): Promise<void> {
+  if (photo.is_builtin) return;
   const supabase = createClient();
-  const { error } = await supabase
-    .from("profiles")
-    .update({
-      default_model_url: "/models/lais-leal.jpg",
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", userId);
+  const verifiedUserId = await ensureVerifiedUserId();
 
-  if (error) throw error;
+  if (
+    photo.image_path &&
+    !photo.image_path.startsWith("/") &&
+    !photo.image_path.startsWith("http")
+  ) {
+    await supabase.storage.from(MODEL_BUCKET).remove([photo.image_path]);
+  }
+
+  await supabase
+    .from("model_photos")
+    .delete()
+    .eq("id", photo.id)
+    .eq("user_id", verifiedUserId);
 }
 
 export async function fetchWardrobeItems(userId: string): Promise<WardrobeItem[]> {

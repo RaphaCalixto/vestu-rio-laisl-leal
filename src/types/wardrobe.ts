@@ -122,6 +122,31 @@ export interface StylistMessage {
   created_at: string;
 }
 
+export interface ModelPhotoOption {
+  id: string;
+  label: string;
+  image_path: string;
+  resolved_url: string;
+  is_builtin: boolean;
+}
+
+export const BUILTIN_MODEL_PHOTOS: ModelPhotoOption[] = [
+  {
+    id: "builtin-frontal",
+    label: "Lais • Frontal",
+    image_path: "/models/lais-frontal.jpg",
+    resolved_url: "/models/lais-frontal.jpg",
+    is_builtin: true,
+  },
+  {
+    id: "builtin-lateral",
+    label: "Lais • Lateral",
+    image_path: "/models/lais-leal.jpg",
+    resolved_url: "/models/lais-leal.jpg",
+    is_builtin: true,
+  },
+];
+
 export interface UserProfile {
   id: string;
   username: string;
