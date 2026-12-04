@@ -220,7 +220,7 @@ Catálogo disponível: ${JSON.stringify(catalogSummary)}`;
             Authorization: `Bearer ${openAiKey}`,
           },
           body: JSON.stringify({
-            model: "gpt-4o-mini",
+            model: "gpt-5-mini",
             response_format: { type: "json_object" },
             messages: [
               { role: "system", content: systemInstruction },

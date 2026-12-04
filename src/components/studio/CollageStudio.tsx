@@ -70,10 +70,8 @@ export function CollageStudio({
   const canvasRef = useRef<HTMLDivElement>(null);
 
   const [studioMode, setStudioMode] = useState<"ai" | "manual">("ai");
-  const [tryOnEngine, setTryOnEngine] = useState<"auto" | "gemini">("auto");
   const [generatingTryOn, setGeneratingTryOn] = useState(false);
   const [tryOnError, setTryOnError] = useState<string | null>(null);
-  const [tryOnWarning, setTryOnWarning] = useState<string | null>(null);
   const [tryOnProvider, setTryOnProvider] = useState<string | null>(null);
   const [resultModalOpen, setResultModalOpen] = useState(false);
 
@@ -170,7 +168,6 @@ export function CollageStudio({
     if (selectedGarments.length === 0 || generatingTryOn) return;
     setGeneratingTryOn(true);
     setTryOnError(null);
-    setTryOnWarning(null);
     setStudioMode("ai");
     setResultModalOpen(true);
 
@@ -192,14 +189,12 @@ export function CollageStudio({
         body: JSON.stringify({
           personImageUrl: activeModel.resolved_url || "/models/lais-frontal.jpg",
           garments: payloadGarments,
-          engine: tryOnEngine,
         }),
       });
 
       const data = (await res.json()) as {
         imageDataUrl?: string;
         provider?: string;
-        warning?: string;
         error?: string;
       };
 
@@ -211,7 +206,6 @@ export function CollageStudio({
 
       setTryOnResultUrl(data.imageDataUrl);
       setTryOnProvider(data.provider || null);
-      setTryOnWarning(data.warning || null);
       onTryOnSuccess();
     } catch (err) {
       setTryOnError(
@@ -297,14 +291,12 @@ export function CollageStudio({
   };
 
   const providerLabel =
-    tryOnProvider === "gemini"
+    tryOnProvider === "openai"
+      ? "GPT IMAGE"
+      : tryOnProvider === "gemini"
       ? "GEMINI"
       : tryOnProvider === "qwen-edit"
       ? "QWEN IA"
-      : tryOnProvider === "ootdiffusion"
-      ? "OOTD IA"
-      : tryOnProvider === "idm-vton"
-      ? "VTON IA"
       : "IA";
 
   return (
@@ -744,13 +736,13 @@ export function CollageStudio({
           </div>
         )}
 
-        {/* Botão Vestir Look + Motor IA */}
-        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+        {/* Botão Vestir Look */}
+        <div className="mb-4">
           <button
             type="button"
             onClick={() => void handleGenerateTryOn()}
             disabled={selectedGarments.length === 0 || generatingTryOn}
-            className="barbie-gradient-btn flex flex-1 items-center justify-center gap-2 rounded-full py-3.5 text-sm font-bold disabled:opacity-45"
+            className="barbie-gradient-btn flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-sm font-bold disabled:opacity-45"
           >
             {generatingTryOn ? (
               <>
@@ -764,33 +756,6 @@ export function CollageStudio({
               </>
             )}
           </button>
-
-          <div className="flex shrink-0 self-center rounded-full bg-white/65 p-1 text-[11px] font-bold">
-            <button
-              type="button"
-              onClick={() => setTryOnEngine("auto")}
-              className={`rounded-full px-3 py-1.5 transition ${
-                tryOnEngine === "auto"
-                  ? "bg-[#3b0d23] text-white"
-                  : "text-[#7d3b59]"
-              }`}
-              title="Tenta IA gratuita primeiro e usa Gemini se atingir limite"
-            >
-              Auto (Grátis → Gemini)
-            </button>
-            <button
-              type="button"
-              onClick={() => setTryOnEngine("gemini")}
-              className={`rounded-full px-3 py-1.5 transition ${
-                tryOnEngine === "gemini"
-                  ? "bg-[#3b0d23] text-white"
-                  : "text-[#7d3b59]"
-              }`}
-              title="Usa sua chave Gemini diretamente para maior fidelidade"
-            >
-              Gemini Direto
-            </button>
-          </div>
         </div>
 
         {/* Grade de Peças do Closet */}
@@ -943,12 +908,6 @@ export function CollageStudio({
               {tryOnError && !generatingTryOn && (
                 <div className="mt-3 rounded-2xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
                   {tryOnError}
-                </div>
-              )}
-
-              {tryOnWarning && !generatingTryOn && !tryOnError && (
-                <div className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-[11px] font-medium text-amber-900">
-                  {tryOnWarning}
                 </div>
               )}
 
