@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Eraser,
   Layers,
+  Link2,
   Plus,
   RotateCcw,
   RotateCw,
@@ -28,6 +29,7 @@ import {
   type ModelPhotoOption,
   type WardrobeItem,
 } from "@/types/wardrobe";
+import { LinkedText } from "@/components/shared/LinkedText";
 
 interface CollageStudioProps {
   items: WardrobeItem[];
@@ -910,6 +912,41 @@ export function CollageStudio({
                   {tryOnError}
                 </div>
               )}
+
+              {!generatingTryOn &&
+                (() => {
+                  const seen = new Set<string>();
+                  const linkedGarments: WardrobeItem[] = [];
+                  for (const { garment } of selectedGarments) {
+                    if (seen.has(garment.id)) continue;
+                    seen.add(garment.id);
+                    if (garment.reference_link?.trim()) {
+                      linkedGarments.push(garment);
+                    }
+                  }
+                  if (linkedGarments.length === 0) return null;
+                  return (
+                    <div className="mt-3 space-y-1.5 rounded-2xl border border-pink-200/75 bg-white/80 p-3">
+                      <p className="font-mono-tag text-[10px] font-bold uppercase tracking-wider text-[#d6126b]">
+                        Peças vinculadas neste look
+                      </p>
+                      {linkedGarments.map((garment) => (
+                        <div
+                          key={garment.id}
+                          className="flex items-start gap-1.5 text-xs leading-snug text-[#5e2340]"
+                        >
+                          <Link2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#d6126b]" />
+                          <div className="min-w-0 flex-1 break-words">
+                            <span className="font-bold text-[#3b0d23]">
+                              {garment.name}:
+                            </span>{" "}
+                            <LinkedText text={garment.reference_link} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
 
               {!generatingTryOn && (
                 <div className="mt-4 flex flex-col gap-2">

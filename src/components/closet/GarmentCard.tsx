@@ -2,13 +2,17 @@
 
 import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { Check, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { Check, Link2, Pencil, Plus, Ruler, Sparkles, Trash2, X } from "lucide-react";
 import {
   CLOTHING_CATEGORIES,
+  EMPTY_MEASUREMENTS,
+  MEASUREMENT_FIELDS,
   OCCASION_CHIPS,
   type ClothingCategory,
+  type GarmentMeasurements,
   type WardrobeItem,
 } from "@/types/wardrobe";
+import { LinkedText } from "@/components/shared/LinkedText";
 
 interface GarmentCardProps {
   item: WardrobeItem;
@@ -20,7 +24,12 @@ interface GarmentCardProps {
     patch: Partial<
       Pick<
         WardrobeItem,
-        "name" | "brand" | "category" | "measurements" | "occasions"
+        | "name"
+        | "brand"
+        | "category"
+        | "measurements_data"
+        | "reference_link"
+        | "occasions"
       >
     >
   ) => Promise<void>;
@@ -45,8 +54,13 @@ export function GarmentCard({
   const [draftCategory, setDraftCategory] = useState<ClothingCategory>(
     item.category
   );
-  const [draftMeasurements, setDraftMeasurements] = useState(
-    item.measurements || ""
+  const [draftMeasurements, setDraftMeasurements] =
+    useState<GarmentMeasurements>({
+      ...EMPTY_MEASUREMENTS,
+      ...(item.measurements_data || {}),
+    });
+  const [draftReferenceLink, setDraftReferenceLink] = useState(
+    item.reference_link || ""
   );
   const [draftOccasions, setDraftOccasions] = useState<string[]>(
     item.occasions || []
@@ -57,6 +71,10 @@ export function GarmentCard({
     CLOTHING_CATEGORIES.find((c) => c.id === item.category) ||
     CLOTHING_CATEGORIES[0];
 
+  const filledMeasurements = MEASUREMENT_FIELDS.filter((field) =>
+    Boolean(item.measurements_data?.[field.key]?.trim())
+  );
+
   const activeImageUrl =
     showOriginal || !item.cutout_url ? item.original_url : item.cutout_url;
 
@@ -64,7 +82,11 @@ export function GarmentCard({
     setDraftName(item.name);
     setDraftBrand(item.brand || "");
     setDraftCategory(item.category);
-    setDraftMeasurements(item.measurements || "");
+    setDraftMeasurements({
+      ...EMPTY_MEASUREMENTS,
+      ...(item.measurements_data || {}),
+    });
+    setDraftReferenceLink(item.reference_link || "");
     setDraftOccasions(item.occasions || []);
     setEditing(true);
   };
@@ -84,7 +106,8 @@ export function GarmentCard({
         name: draftName.trim() || item.name,
         brand: draftBrand.trim(),
         category: draftCategory,
-        measurements: draftMeasurements.trim(),
+        measurements_data: draftMeasurements,
+        reference_link: draftReferenceLink.trim(),
         occasions: draftOccasions,
       });
       setEditing(false);
@@ -210,15 +233,44 @@ export function GarmentCard({
             </div>
           </div>
 
+          <div className="rounded-xl border border-pink-200/70 bg-white/55 p-2.5">
+            <div className="mb-1.5 flex items-center gap-1 text-[11px] font-bold text-[#7d3b59]">
+              <Ruler className="h-3.5 w-3.5 text-[#d6126b]" />
+              <span>Medidas (opcional)</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {MEASUREMENT_FIELDS.map((field) => (
+                <div key={field.key}>
+                  <label className="mb-0.5 block text-[10px] font-bold text-[#7d3b59]">
+                    {field.label}
+                  </label>
+                  <input
+                    type="text"
+                    value={draftMeasurements[field.key]}
+                    onChange={(e) =>
+                      setDraftMeasurements((prev) => ({
+                        ...prev,
+                        [field.key]: e.target.value,
+                      }))
+                    }
+                    placeholder={field.placeholder}
+                    className="w-full rounded-xl border border-pink-200 bg-white/90 px-2.5 py-1.5 text-base font-medium text-[#3b0d23] focus:border-[#ff2e8b] focus:outline-none"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div>
-            <label className="mb-1 block text-[11px] font-bold text-[#7d3b59]">
-              Medidas (opcional)
+            <label className="mb-1 flex items-center gap-1 text-[11px] font-bold text-[#7d3b59]">
+              <Link2 className="h-3.5 w-3.5 text-[#d6126b]" />
+              <span>Vincular Link ou Texto (opcional)</span>
             </label>
             <input
               type="text"
-              value={draftMeasurements}
-              onChange={(e) => setDraftMeasurements(e.target.value)}
-              placeholder="Ex: P / 36 • Busto 86, Cintura 64..."
+              value={draftReferenceLink}
+              onChange={(e) => setDraftReferenceLink(e.target.value)}
+              placeholder="Ex: https://loja.com/peca ou anotação..."
               className="w-full rounded-xl border border-pink-200 bg-white/85 px-3 py-2 text-base font-medium text-[#3b0d23] focus:border-[#ff2e8b] focus:outline-none"
             />
           </div>
@@ -327,12 +379,22 @@ export function GarmentCard({
                   <span>{categoryMeta.emoji}</span>
                   <span>{categoryMeta.label}</span>
                 </button>
-                {item.measurements && (
-                  <span className="font-mono-tag rounded-full bg-pink-500/10 px-2 py-0.5 text-[10px] font-semibold text-[#d6126b]">
-                    📏 {item.measurements}
+                {filledMeasurements.map((field) => (
+                  <span
+                    key={field.key}
+                    className="font-mono-tag rounded-full bg-pink-500/10 px-2 py-0.5 text-[10px] font-semibold text-[#d6126b]"
+                  >
+                    {field.shortLabel}: {item.measurements_data[field.key]}
                   </span>
-                )}
+                ))}
               </div>
+
+              {item.reference_link && (
+                <div className="flex items-start gap-1.5 rounded-xl bg-white/65 px-2.5 py-1.5 text-[11px] text-[#5e2340]">
+                  <Link2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#d6126b]" />
+                  <LinkedText text={item.reference_link} className="line-clamp-2" />
+                </div>
+              )}
             </div>
 
             {/* Botões em pílula: Remover fundo + Provar */}

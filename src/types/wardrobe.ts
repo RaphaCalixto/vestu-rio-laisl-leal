@@ -59,6 +59,38 @@ export const CLOTHING_CATEGORIES: CategoryMeta[] = [
   },
 ];
 
+export interface GarmentMeasurements {
+  size: string;
+  bust: string;
+  waist: string;
+  hip: string;
+  length: string;
+  shoulder: string;
+}
+
+export const EMPTY_MEASUREMENTS: GarmentMeasurements = {
+  size: "",
+  bust: "",
+  waist: "",
+  hip: "",
+  length: "",
+  shoulder: "",
+};
+
+export const MEASUREMENT_FIELDS: {
+  key: keyof GarmentMeasurements;
+  label: string;
+  shortLabel: string;
+  placeholder: string;
+}[] = [
+  { key: "size", label: "Tamanho", shortLabel: "Tam", placeholder: "Ex: P, 36" },
+  { key: "bust", label: "Busto", shortLabel: "Busto", placeholder: "Ex: 86 cm" },
+  { key: "waist", label: "Cintura", shortLabel: "Cintura", placeholder: "Ex: 64 cm" },
+  { key: "hip", label: "Quadril", shortLabel: "Quadril", placeholder: "Ex: 94 cm" },
+  { key: "length", label: "Comprimento", shortLabel: "Comp.", placeholder: "Ex: 85 cm" },
+  { key: "shoulder", label: "Ombro", shortLabel: "Ombro", placeholder: "Ex: 38 cm" },
+];
+
 export interface WardrobeItem {
   id: string;
   user_id: string;
@@ -66,7 +98,9 @@ export interface WardrobeItem {
   brand: string;
   category: ClothingCategory;
   color?: string;
-  measurements: string;
+  measurements?: string;
+  measurements_data: GarmentMeasurements;
+  reference_link: string;
   occasions: string[];
   original_image_path: string;
   cutout_image_path: string | null;

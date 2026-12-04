@@ -2,11 +2,14 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Camera, Check, ImagePlus, Sparkles, Upload, X } from "lucide-react";
+import { Camera, Check, ImagePlus, Link2, Ruler, Sparkles, Upload, X } from "lucide-react";
 import {
   CLOTHING_CATEGORIES,
+  EMPTY_MEASUREMENTS,
+  MEASUREMENT_FIELDS,
   OCCASION_CHIPS,
   type ClothingCategory,
+  type GarmentMeasurements,
 } from "@/types/wardrobe";
 import { prepareFastImage } from "@/lib/image-processing";
 
@@ -17,7 +20,8 @@ interface ScannerModalProps {
     name: string;
     brand: string;
     category: ClothingCategory;
-    measurements: string;
+    measurements_data: GarmentMeasurements;
+    reference_link: string;
     occasions: string[];
     originalBlob: Blob;
   }) => Promise<void>;
@@ -40,7 +44,10 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
   const [name, setName] = useState("");
   const [brand, setBrand] = useState("");
   const [category, setCategory] = useState<ClothingCategory>("top");
-  const [measurements, setMeasurements] = useState("");
+  const [measurementsData, setMeasurementsData] = useState<GarmentMeasurements>({
+    ...EMPTY_MEASUREMENTS,
+  });
+  const [referenceLink, setReferenceLink] = useState("");
   const [occasions, setOccasions] = useState<string[]>([]);
 
   const [readingFile, setReadingFile] = useState(false);
@@ -69,7 +76,8 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
     setName("");
     setBrand("");
     setCategory("top");
-    setMeasurements("");
+    setMeasurementsData({ ...EMPTY_MEASUREMENTS });
+    setReferenceLink("");
     setOccasions([]);
     setReadingFile(false);
     setError(null);
@@ -138,7 +146,8 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
         name: name.trim(),
         brand: brand.trim(),
         category,
-        measurements: measurements.trim(),
+        measurements_data: measurementsData,
+        reference_link: referenceLink.trim(),
         occasions,
         originalBlob,
       });
@@ -332,42 +341,76 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-[#7d3b59]">
-                    Medidas (opcional)
-                  </label>
-                  <input
-                    type="text"
-                    value={measurements}
-                    onChange={(e) => setMeasurements(e.target.value)}
-                    placeholder="Ex: P / 36 • Busto 86, Cintura 64..."
-                    className="w-full rounded-2xl border border-white/85 bg-white/75 px-3.5 py-2.5 text-base text-[#3b0d23] placeholder:text-[#b47492] focus:border-[#ff2e8b] focus:outline-none"
-                  />
+              {/* Medidas individuais */}
+              <div className="rounded-2xl border border-white/85 bg-white/55 p-3.5">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#7d3b59]">
+                  <Ruler className="h-3.5 w-3.5 text-[#d6126b]" />
+                  <span>Medidas (opcional)</span>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-[#7d3b59]">
-                    Ocasiões
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {OCCASION_CHIPS.map((occ) => {
-                      const active = occasions.includes(occ);
-                      return (
-                        <button
-                          key={occ}
-                          type="button"
-                          onClick={() => toggleOccasion(occ)}
-                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition active:scale-95 ${
-                            active
-                              ? "bg-[#3b0d23] text-white"
-                              : "bg-white/75 text-[#7d3b59]"
-                          }`}
-                        >
-                          {occ}
-                        </button>
-                      );
-                    })}
-                  </div>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  {MEASUREMENT_FIELDS.map((field) => (
+                    <div key={field.key}>
+                      <label className="mb-1 block text-[11px] font-bold text-[#7d3b59]">
+                        {field.label}
+                      </label>
+                      <input
+                        type="text"
+                        value={measurementsData[field.key]}
+                        onChange={(e) =>
+                          setMeasurementsData((prev) => ({
+                            ...prev,
+                            [field.key]: e.target.value,
+                          }))
+                        }
+                        placeholder={field.placeholder}
+                        className="w-full rounded-xl border border-white/90 bg-white/85 px-3 py-2 text-base text-[#3b0d23] placeholder:text-[#b47492] focus:border-[#ff2e8b] focus:outline-none"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Vincular Link ou Texto */}
+              <div>
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-[#7d3b59]">
+                  <Link2 className="h-3.5 w-3.5 text-[#d6126b]" />
+                  <span>Vincular Link ou Texto (opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={referenceLink}
+                  onChange={(e) => setReferenceLink(e.target.value)}
+                  placeholder="Ex: https://loja.com/peca ou onde comprou / anotação..."
+                  className="w-full rounded-2xl border border-white/85 bg-white/75 px-3.5 py-2.5 text-base text-[#3b0d23] placeholder:text-[#b47492] focus:border-[#ff2e8b] focus:outline-none"
+                />
+                <p className="mt-1 text-[11px] text-[#7d3b59]">
+                  Aparece automaticamente embaixo do nome dos looks que usarem esta peça.
+                </p>
+              </div>
+
+              {/* Ocasiões */}
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#7d3b59]">
+                  Ocasiões
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {OCCASION_CHIPS.map((occ) => {
+                    const active = occasions.includes(occ);
+                    return (
+                      <button
+                        key={occ}
+                        type="button"
+                        onClick={() => toggleOccasion(occ)}
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition active:scale-95 ${
+                          active
+                            ? "bg-[#3b0d23] text-white"
+                            : "bg-white/75 text-[#7d3b59]"
+                        }`}
+                      >
+                        {occ}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

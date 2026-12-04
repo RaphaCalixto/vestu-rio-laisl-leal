@@ -1,15 +1,45 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
-import type {
-  ClothingCategory,
-  CollageLayer,
-  ModelPhotoOption,
-  SavedLook,
-  StylistMessage,
-  UserProfile,
-  WardrobeItem,
+import {
+  EMPTY_MEASUREMENTS,
+  type ClothingCategory,
+  type CollageLayer,
+  type GarmentMeasurements,
+  type ModelPhotoOption,
+  type SavedLook,
+  type StylistMessage,
+  type UserProfile,
+  type WardrobeItem,
 } from "@/types/wardrobe";
+
+function sanitizeMeasurements(
+  input?: Partial<GarmentMeasurements> | null
+): GarmentMeasurements {
+  return {
+    size: (input?.size || "").trim(),
+    bust: (input?.bust || "").trim(),
+    waist: (input?.waist || "").trim(),
+    hip: (input?.hip || "").trim(),
+    length: (input?.length || "").trim(),
+    shoulder: (input?.shoulder || "").trim(),
+  };
+}
+
+function hasAnyDetail(
+  measurements: GarmentMeasurements,
+  referenceLink: string
+): boolean {
+  return Boolean(
+    referenceLink.trim() ||
+      measurements.size ||
+      measurements.bust ||
+      measurements.waist ||
+      measurements.hip ||
+      measurements.length ||
+      measurements.shoulder
+  );
+}
 
 const WARDROBE_BUCKET = "wardrobe-images";
 const MODEL_BUCKET = "model-photos";
@@ -184,13 +214,39 @@ export async function deleteCustomModelPhoto(
 
 export async function fetchWardrobeItems(userId: string): Promise<WardrobeItem[]> {
   const supabase = createClient();
-  const { data, error } = await supabase
-    .from("wardrobe_items")
-    .select("*")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false });
+  const [{ data, error }, { data: detailsData }] = await Promise.all([
+    supabase
+      .from("wardrobe_items")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("wardrobe_item_details")
+      .select("*")
+      .eq("user_id", userId),
+  ]);
 
   if (error || !data) return [];
+
+  const detailsMap = new Map<
+    string,
+    { measurements_data: GarmentMeasurements; reference_link: string }
+  >();
+  if (detailsData) {
+    for (const row of detailsData) {
+      detailsMap.set(row.wardrobe_item_id, {
+        measurements_data: sanitizeMeasurements({
+          size: row.size,
+          bust: row.bust,
+          waist: row.waist,
+          hip: row.hip,
+          length: row.length,
+          shoulder: row.shoulder,
+        }),
+        reference_link: (row.reference_link || "").trim(),
+      });
+    }
+  }
 
   const allPaths = data.flatMap((item) =>
     [item.original_image_path, item.cutout_image_path].filter(Boolean) as string[]
@@ -203,10 +259,13 @@ export async function fetchWardrobeItems(userId: string): Promise<WardrobeItem[]
     const cutoutUrl = item.cutout_image_path
       ? signedMap.get(item.cutout_image_path) || item.cutout_image_path
       : null;
+    const detail = detailsMap.get(item.id);
 
     return {
       ...item,
       measurements: item.measurements || "",
+      measurements_data: detail?.measurements_data || { ...EMPTY_MEASUREMENTS },
+      reference_link: detail?.reference_link || "",
       original_url: originalUrl,
       cutout_url: cutoutUrl,
       display_url: cutoutUrl || originalUrl,
@@ -219,7 +278,8 @@ export async function createWardrobeItem(params: {
   name: string;
   brand: string;
   category: ClothingCategory;
-  measurements: string;
+  measurements_data: GarmentMeasurements;
+  reference_link: string;
   occasions: string[];
   originalBlob: Blob;
   cutoutBlob?: Blob | null;
@@ -263,6 +323,9 @@ export async function createWardrobeItem(params: {
     }
   }
 
+  const cleanMeasurements = sanitizeMeasurements(params.measurements_data);
+  const cleanLink = params.reference_link.trim();
+
   const { data, error } = await supabase
     .from("wardrobe_items")
     .insert({
@@ -270,7 +333,6 @@ export async function createWardrobeItem(params: {
       name: params.name.trim(),
       brand: params.brand.trim(),
       category: params.category,
-      measurements: params.measurements.trim(),
       occasions: params.occasions,
       original_image_path: origPath,
       cutout_image_path: cutoutPath,
@@ -281,6 +343,31 @@ export async function createWardrobeItem(params: {
 
   if (error || !data) {
     throw new Error(error?.message || "Erro ao salvar peça no banco.");
+  }
+
+  if (hasAnyDetail(cleanMeasurements, cleanLink)) {
+    const { error: detailErr } = await supabase
+      .from("wardrobe_item_details")
+      .upsert(
+        {
+          user_id: verifiedUserId,
+          wardrobe_item_id: data.id,
+          size: cleanMeasurements.size,
+          bust: cleanMeasurements.bust,
+          waist: cleanMeasurements.waist,
+          hip: cleanMeasurements.hip,
+          length: cleanMeasurements.length,
+          shoulder: cleanMeasurements.shoulder,
+          reference_link: cleanLink,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "wardrobe_item_id" }
+      );
+    if (detailErr) {
+      throw new Error(
+        `Peça salva, mas erro ao salvar medidas/link (rode o SQL da tabela wardrobe_item_details no Supabase): ${detailErr.message}`
+      );
+    }
   }
 
   const { data: signedOrig } = await supabase.storage
@@ -300,6 +387,9 @@ export async function createWardrobeItem(params: {
 
   return {
     ...data,
+    measurements: data.measurements || "",
+    measurements_data: cleanMeasurements,
+    reference_link: cleanLink,
     original_url: originalUrl,
     cutout_url: cutoutUrl,
     display_url: cutoutUrl || originalUrl,
@@ -347,18 +437,66 @@ export async function saveItemCutout(
 }
 
 export async function updateWardrobeItemMeta(
-  userId: string,
+  _userId: string,
   itemId: string,
-  patch: Partial<Pick<WardrobeItem, "name" | "brand" | "category" | "measurements" | "occasions">>
+  patch: Partial<
+    Pick<
+      WardrobeItem,
+      | "name"
+      | "brand"
+      | "category"
+      | "occasions"
+      | "measurements_data"
+      | "reference_link"
+    >
+  >
 ): Promise<void> {
   const supabase = createClient();
-  const { error } = await supabase
-    .from("wardrobe_items")
-    .update(patch)
-    .eq("id", itemId)
-    .eq("user_id", userId);
+  const verifiedUserId = await ensureVerifiedUserId();
 
-  if (error) throw error;
+  const basePatch: Record<string, unknown> = {};
+  if (patch.name !== undefined) basePatch.name = patch.name;
+  if (patch.brand !== undefined) basePatch.brand = patch.brand;
+  if (patch.category !== undefined) basePatch.category = patch.category;
+  if (patch.occasions !== undefined) basePatch.occasions = patch.occasions;
+
+  if (Object.keys(basePatch).length > 0) {
+    const { error } = await supabase
+      .from("wardrobe_items")
+      .update(basePatch)
+      .eq("id", itemId)
+      .eq("user_id", verifiedUserId);
+
+    if (error) throw error;
+  }
+
+  if (
+    patch.measurements_data !== undefined ||
+    patch.reference_link !== undefined
+  ) {
+    const cleanMeasurements = sanitizeMeasurements(patch.measurements_data);
+    const cleanLink = (patch.reference_link ?? "").trim();
+
+    const { error: detailErr } = await supabase
+      .from("wardrobe_item_details")
+      .upsert(
+        {
+          user_id: verifiedUserId,
+          wardrobe_item_id: itemId,
+          size: cleanMeasurements.size,
+          bust: cleanMeasurements.bust,
+          waist: cleanMeasurements.waist,
+          hip: cleanMeasurements.hip,
+          length: cleanMeasurements.length,
+          shoulder: cleanMeasurements.shoulder,
+          reference_link: cleanLink,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "wardrobe_item_id" }
+      );
+
+    if (detailErr) throw detailErr;
+  }
 }
 
 export async function deleteWardrobeItem(

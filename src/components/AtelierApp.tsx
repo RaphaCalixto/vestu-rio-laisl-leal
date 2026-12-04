@@ -38,6 +38,7 @@ import {
   CLOTHING_CATEGORIES,
   type ClothingCategory,
   type CollageLayer,
+  type GarmentMeasurements,
   type ModelPhotoOption,
   type SavedLook,
   type StylistMessage,
@@ -186,7 +187,11 @@ export function AtelierApp() {
         !q ||
         item.name.toLowerCase().includes(q) ||
         (item.brand || "").toLowerCase().includes(q) ||
-        (item.measurements || "").toLowerCase().includes(q);
+        (item.reference_link || "").toLowerCase().includes(q) ||
+        Object.values(item.measurements_data || {})
+          .join(" ")
+          .toLowerCase()
+          .includes(q);
       return matchCategory && matchQuery;
     });
   }, [items, categoryFilter, searchQuery]);
@@ -205,7 +210,8 @@ export function AtelierApp() {
     name: string;
     brand: string;
     category: ClothingCategory;
-    measurements: string;
+    measurements_data: GarmentMeasurements;
+    reference_link: string;
     occasions: string[];
     originalBlob: Blob;
   }) => {
@@ -252,7 +258,12 @@ export function AtelierApp() {
     patch: Partial<
       Pick<
         WardrobeItem,
-        "name" | "brand" | "category" | "measurements" | "occasions"
+        | "name"
+        | "brand"
+        | "category"
+        | "measurements_data"
+        | "reference_link"
+        | "occasions"
       >
     >
   ) => {

@@ -2,8 +2,9 @@
 
 import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { Calendar, Check, Pencil, Sparkles, Trash2, Wand2, X } from "lucide-react";
+import { Calendar, Check, Link2, Pencil, Sparkles, Trash2, Wand2, X } from "lucide-react";
 import type { SavedLook, WardrobeItem } from "@/types/wardrobe";
+import { LinkedText } from "@/components/shared/LinkedText";
 
 interface SavedLooksGalleryProps {
   looks: SavedLook[];
@@ -182,6 +183,39 @@ export function SavedLooksGallery({
                 {new Date(look.created_at).toLocaleDateString("pt-BR")} •{" "}
                 {look.look_items?.length || 0} peça(s)
               </p>
+
+              {(() => {
+                const seen = new Set<string>();
+                const linkedGarments: WardrobeItem[] = [];
+                for (const layer of look.look_items || []) {
+                  if (seen.has(layer.wardrobe_item_id)) continue;
+                  seen.add(layer.wardrobe_item_id);
+                  const garment = itemMap.get(layer.wardrobe_item_id);
+                  if (garment?.reference_link?.trim()) {
+                    linkedGarments.push(garment);
+                  }
+                }
+                if (linkedGarments.length === 0) return null;
+                return (
+                  <div className="mt-2 space-y-1.5 rounded-2xl border border-pink-200/75 bg-white/75 p-2.5">
+                    {linkedGarments.map((garment) => (
+                      <div
+                        key={garment.id}
+                        className="flex items-start gap-1.5 text-xs leading-snug text-[#5e2340]"
+                      >
+                        <Link2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#d6126b]" />
+                        <div className="min-w-0 flex-1 break-words">
+                          <span className="font-bold text-[#3b0d23]">
+                            {garment.name}:
+                          </span>{" "}
+                          <LinkedText text={garment.reference_link} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
               {look.notes && (
                 <p className="mt-1.5 line-clamp-2 text-xs text-[#7d3b59]">
                   {look.notes}

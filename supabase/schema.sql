@@ -52,6 +52,22 @@ CREATE TABLE IF NOT EXISTS public.wardrobe_items (
 ALTER TABLE public.wardrobe_items
   ADD COLUMN IF NOT EXISTS measurements TEXT NOT NULL DEFAULT '';
 
+-- Detalhes extras da peça: medidas individuais + link/texto vinculado
+CREATE TABLE IF NOT EXISTS public.wardrobe_item_details (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  wardrobe_item_id UUID NOT NULL UNIQUE REFERENCES public.wardrobe_items(id) ON DELETE CASCADE,
+  size TEXT NOT NULL DEFAULT '',
+  bust TEXT NOT NULL DEFAULT '',
+  waist TEXT NOT NULL DEFAULT '',
+  hip TEXT NOT NULL DEFAULT '',
+  length TEXT NOT NULL DEFAULT '',
+  shoulder TEXT NOT NULL DEFAULT '',
+  reference_link TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Looks montados e salvos com nome
 CREATE TABLE IF NOT EXISTS public.looks (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -92,6 +108,8 @@ CREATE TABLE IF NOT EXISTS public.stylist_messages (
 -- Índices para performance
 CREATE INDEX IF NOT EXISTS idx_model_photos_user_id ON public.model_photos(user_id);
 CREATE INDEX IF NOT EXISTS idx_wardrobe_items_user_id ON public.wardrobe_items(user_id);
+CREATE INDEX IF NOT EXISTS idx_wardrobe_item_details_user_id ON public.wardrobe_item_details(user_id);
+CREATE INDEX IF NOT EXISTS idx_wardrobe_item_details_item_id ON public.wardrobe_item_details(wardrobe_item_id);
 CREATE INDEX IF NOT EXISTS idx_looks_user_id ON public.looks(user_id);
 CREATE INDEX IF NOT EXISTS idx_look_items_look_id ON public.look_items(look_id);
 CREATE INDEX IF NOT EXISTS idx_look_items_user_id ON public.look_items(user_id);
@@ -104,6 +122,7 @@ CREATE INDEX IF NOT EXISTS idx_stylist_messages_user_id ON public.stylist_messag
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.model_photos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.wardrobe_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.wardrobe_item_details ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.looks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.look_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.stylist_messages ENABLE ROW LEVEL SECURITY;
@@ -172,6 +191,28 @@ WITH CHECK (auth.uid() = user_id);
 DROP POLICY IF EXISTS "Users can delete own wardrobe items" ON public.wardrobe_items;
 CREATE POLICY "Users can delete own wardrobe items"
 ON public.wardrobe_items FOR DELETE TO authenticated
+USING (auth.uid() = user_id);
+
+-- Policies: wardrobe_item_details
+DROP POLICY IF EXISTS "Users can view own wardrobe item details" ON public.wardrobe_item_details;
+CREATE POLICY "Users can view own wardrobe item details"
+ON public.wardrobe_item_details FOR SELECT TO authenticated
+USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can insert own wardrobe item details" ON public.wardrobe_item_details;
+CREATE POLICY "Users can insert own wardrobe item details"
+ON public.wardrobe_item_details FOR INSERT TO authenticated
+WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can update own wardrobe item details" ON public.wardrobe_item_details;
+CREATE POLICY "Users can update own wardrobe item details"
+ON public.wardrobe_item_details FOR UPDATE TO authenticated
+USING (auth.uid() = user_id)
+WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can delete own wardrobe item details" ON public.wardrobe_item_details;
+CREATE POLICY "Users can delete own wardrobe item details"
+ON public.wardrobe_item_details FOR DELETE TO authenticated
 USING (auth.uid() = user_id);
 
 -- Policies: looks

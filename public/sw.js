@@ -1,6 +1,6 @@
 // Service Worker do Atelier Lais Leal
 // Estratégia Network-First para documentos e assets com atualização automática em cada deploy Vercel.
-const CACHE_NAME = "atelier-lais-v13";
+const CACHE_NAME = "atelier-lais-v14";
 const STATIC_ASSETS = [
   "/manifest.webmanifest",
   "/icons/apple-touch-icon.png",
