@@ -22,6 +22,8 @@ interface GradioFileOutput {
   url?: string;
 }
 
+type OotdCategory = "Upper-body" | "Lower-body" | "Dress";
+
 async function resolveImageToBlob(urlOrPath: string): Promise<Blob> {
   if (urlOrPath.startsWith("/")) {
     const cleanRel = urlOrPath.replace(/^\/+/, "");
@@ -44,7 +46,9 @@ async function resolveImageToBlob(urlOrPath: string): Promise<Blob> {
   return await res.blob();
 }
 
-async function blobToBase64(blob: Blob): Promise<{ base64: string; mime: string }> {
+async function blobToBase64(
+  blob: Blob
+): Promise<{ base64: string; mime: string }> {
   const buf = Buffer.from(await blob.arrayBuffer());
   return {
     base64: buf.toString("base64"),
@@ -52,11 +56,75 @@ async function blobToBase64(blob: Blob): Promise<{ base64: string; mime: string 
   };
 }
 
-async function runGeminiTryOn(
+/**
+ * Usa Gemini 3.5 Flash Lite (multimodal) para inspecionar visualmente a peça + categoria
+ * e gerar uma descrição cirúrgica em inglês que guia os modelos de Virtual Try-On.
+ */
+async function describeGarmentWithGemini(
+  garment: { meta: TryOnGarmentInput; blob: Blob },
+  apiKey?: string
+): Promise<string> {
+  const categoryFallback: Record<string, string> = {
+    top: `short waist-length ${garment.meta.color || ""} shirt/blouse (${garment.meta.name}), ending at the waist, not a dress`,
+    outerwear: `waist-length ${garment.meta.color || ""} jacket/blazer (${garment.meta.name})`,
+    bottom: `${garment.meta.color || ""} shorts/skirt/pants (${garment.meta.name})`,
+    dress: `${garment.meta.color || ""} dress (${garment.meta.name})`,
+    shoes: `${garment.meta.color || ""} shoes (${garment.meta.name})`,
+    bag: `${garment.meta.color || ""} handbag (${garment.meta.name})`,
+    accessory: `${garment.meta.color || ""} fashion accessory (${garment.meta.name})`,
+  };
+
+  const fallback =
+    categoryFallback[garment.meta.category] ||
+    `${garment.meta.color || ""} ${garment.meta.name}`;
+
+  if (!apiKey) return fallback;
+
+  try {
+    const enc = await blobToBase64(garment.blob);
+    const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: `Describe this clothing/fashion item in ONE concise English phrase (max 18 words) for a Virtual Try-On AI. Declared category: "${garment.meta.category}", name: "${garment.meta.name}". Mention exact type, cut/length, color, print/pattern, and fabric. If category is "top", explicitly state it is a waist-length top/t-shirt (NOT a dress). Output only the description phrase.`,
+                },
+                {
+                  inlineData: {
+                    mimeType: enc.mime,
+                    data: enc.base64,
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+      }
+    );
+
+    if (!res.ok) return fallback;
+    const json = await res.json();
+    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    return text || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+async function runGeminiImageTryOn(
   personBlob: Blob,
-  garments: { meta: TryOnGarmentInput; blob: Blob }[],
+  garments: { meta: TryOnGarmentInput; blob: Blob; visualDesc: string }[],
   apiKey: string
-): Promise<string | null> {
+): Promise<{ imageDataUrl?: string; quotaExceeded?: boolean }> {
   const personEncoded = await blobToBase64(personBlob);
   const garmentParts = await Promise.all(
     garments.map(async (g) => {
@@ -77,45 +145,47 @@ async function runGeminiTryOn(
   const hasBottom = garments.some((g) => g.meta.category === "bottom");
 
   const anatomyRule = hasDress
-    ? "The user selected a DRESS. Replace her current outfit with this full dress respecting its exact length and silhouette."
+    ? "The outfit uses a DRESS. Completely replace her current clothing with this exact dress preserving its true cut, neckline, fabric, and hemline."
     : hasTop && hasBottom
-    ? "The user selected BOTH an UPPER-BODY TOP and a LOWER-BODY BOTTOM. Completely remove her original dress and dress her in a natural TWO-PIECE outfit: the top MUST end naturally at the waist/hips (NEVER stretch a shirt/t-shirt into a dress!) and the bottom starts cleanly at her waist."
+    ? "The outfit is a TWO-PIECE look (TOP + BOTTOM). Completely replace her current red dress with the selected waist-length top AND the selected bottom starting cleanly at her waistline. NEVER merge a shirt into a dress."
     : hasTop
-    ? "CRITICAL RULE: The user selected an UPPER-BODY SHIRT/TOP (NOT a dress!). NEVER stretch or elongate the shirt into a dress! The shirt MUST keep its authentic waist/hip-length proportions and hemline, and below the waist pair it cleanly with simple neutral denim shorts or fitted jeans so the red dress is completely gone."
+    ? "CRITICAL: The user selected an UPPER-BODY TOP/SHIRT (NOT a dress). Completely replace her red dress: fit this exact shirt ending naturally at the waist/hips (NEVER stretch a t-shirt/blouse into a dress!) and pair the lower half cleanly with casual blue denim shorts or fitted jeans."
     : hasBottom
-    ? "The user selected a LOWER-BODY garment (shorts/skirt/pants). Replace only the lower portion from the waist down with this bottom, paired cleanly with a neutral fitted top."
-    : "Fit the selected fashion item(s) naturally onto the model.";
+    ? "The user selected a LOWER-BODY garment (shorts/skirt/pants). Replace the lower part from the waist down with this exact bottom and pair the upper torso with a clean fitted basic white tank top."
+    : "Integrate the selected fashion item(s) (bag/shoes/accessories) naturally into the model's photo while keeping her pose and body realistic.";
 
   const garmentListText = garments
     .map(
       (g, idx) =>
-        `Image ${idx + 2}: category="${g.meta.category}", name="${g.meta.name}"${
-          g.meta.color ? `, color="${g.meta.color}"` : ""
-        }`
+        `Reference Image ${idx + 2} [CATEGORY: ${g.meta.category.toUpperCase()}]: ${g.visualDesc}`
     )
     .join("\n");
 
-  const prompt = `Photorealistic Virtual Try-On task:
-Image 1 is the model (Lais Leal). Preserve her exact face, smile, hair, skin tone, body proportions, pose, and background.
+  const prompt = `High-fashion Virtual Try-On photo edit:
+Reference Image 1 is the model (Lais Leal). Keep her exact face, smile, hair, skin tone, arms, pose, lighting, and wall/fairy-lights background completely faithful.
 ${anatomyRule}
-Reference garments:
+Apply ALL items below accurately by their category and visual details (prints, logos, textures, straps, colors):
 ${garmentListText}
-Output ONLY the resulting photorealistic image of the model wearing the fitted outfit with realistic fabric folds, shadows, and true garment proportions.`;
+Return ONLY the photorealistic edited photograph of Lais wearing the outfit.`;
 
   const modelsToTry = [
+    "gemini-3.1-flash-image",
+    "gemini-3.1-flash-lite-image",
     "gemini-2.5-flash-image",
-    "gemini-2.0-flash-exp-image-generation",
   ];
+
+  let sawQuota = false;
 
   for (const model of modelsToTry) {
     try {
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-          apiKey
-        )}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
           body: JSON.stringify({
             contents: [
               {
@@ -139,13 +209,18 @@ Output ONLY the resulting photorealistic image of the model wearing the fitted o
         }
       );
 
+      if (res.status === 429) {
+        sawQuota = true;
+        continue;
+      }
       if (!res.ok) continue;
+
       const json = await res.json();
       const parts = json?.candidates?.[0]?.content?.parts || [];
       for (const part of parts) {
         if (part?.inlineData?.data) {
           const mime = part.inlineData.mimeType || "image/png";
-          return `data:${mime};base64,${part.inlineData.data}`;
+          return { imageDataUrl: `data:${mime};base64,${part.inlineData.data}` };
         }
       }
     } catch {
@@ -153,10 +228,8 @@ Output ONLY the resulting photorealistic image of the model wearing the fitted o
     }
   }
 
-  return null;
+  return { quotaExceeded: sawQuota };
 }
-
-type OotdCategory = "Upper-body" | "Lower-body" | "Dress";
 
 function mapToOotdCategory(category: string): OotdCategory {
   if (category === "dress") return "Dress";
@@ -176,8 +249,8 @@ async function runOotDiffusionStep(
     garm_img: garmentBlob,
     category,
     n_samples: 1,
-    n_steps: 20,
-    image_scale: 2,
+    n_steps: 24,
+    image_scale: 2.2,
     seed: 42,
   });
 
@@ -188,6 +261,41 @@ async function runOotDiffusionStep(
   const imgRes = await fetch(outUrl);
   if (!imgRes.ok) return null;
   return await imgRes.blob();
+}
+
+async function runIdmVtonFallback(
+  personBlob: Blob,
+  garmentBlob: Blob,
+  description: string,
+  clientOptions?: { token: `hf_${string}` }
+): Promise<Blob | null> {
+  for (const space of ["Nymbo/Virtual-Try-On", "yisol/IDM-VTON"]) {
+    try {
+      const app = await Client.connect(space, clientOptions);
+      const res = await app.predict("/tryon", {
+        dict: {
+          background: personBlob,
+          layers: [],
+          composite: null,
+        },
+        garm_img: garmentBlob,
+        garment_des: description,
+        is_checked: true,
+        is_checked_crop: false,
+        denoise_steps: 26,
+        seed: 42,
+      });
+      const data = res.data as GradioFileOutput[];
+      const url = data?.[0]?.url;
+      if (url) {
+        const imgRes = await fetch(url);
+        if (imgRes.ok) return await imgRes.blob();
+      }
+    } catch {
+      // tenta próximo espaço
+    }
+  }
+  return null;
 }
 
 export async function POST(req: Request) {
@@ -205,10 +313,12 @@ export async function POST(req: Request) {
     const body = (await req.json()) as {
       personImageUrl?: string;
       garments?: TryOnGarmentInput[];
+      engine?: "auto" | "gemini";
     };
 
     const personUrl = body.personImageUrl || "/models/lais-frontal.jpg";
     const garments = body.garments || [];
+    const engine = body.engine || "auto";
 
     if (garments.length === 0) {
       return NextResponse.json(
@@ -217,37 +327,53 @@ export async function POST(req: Request) {
       );
     }
 
-    const personBlob = await resolveImageToBlob(personUrl);
-    const loadedGarments = await Promise.all(
-      garments.slice(0, 5).map(async (g) => ({
-        meta: g,
-        blob: await resolveImageToBlob(g.imageUrl),
-      }))
-    );
-
-    // 1. Se houver GEMINI_API_KEY, veste todas as peças juntas com fidelidade anatômica
     const geminiKey = process.env.GEMINI_API_KEY?.trim();
-    if (geminiKey) {
-      const geminiResult = await runGeminiTryOn(
-        personBlob,
-        loadedGarments,
-        geminiKey
-      );
-      if (geminiResult) {
-        return NextResponse.json({
-          imageDataUrl: geminiResult,
-          provider: "gemini",
-        });
-      }
-    }
-
     const hfToken = process.env.HF_TOKEN?.trim();
     const clientOptions = hfToken
       ? { token: hfToken as `hf_${string}` }
       : undefined;
 
-    // 2. Principal gratuito: OOTDiffusion (/process_dc) com categoria explícita
-    // (evita transformar camisa/blusa em vestido!)
+    const personBlob = await resolveImageToBlob(personUrl);
+    const loadedGarments = await Promise.all(
+      garments.slice(0, 5).map(async (g) => {
+        const blob = await resolveImageToBlob(g.imageUrl);
+        const visualDesc = await describeGarmentWithGemini(
+          { meta: g, blob },
+          geminiKey
+        );
+        return { meta: g, blob, visualDesc };
+      })
+    );
+
+    const hasNonClothingOnly = loadedGarments.every((g) =>
+      ["bag", "shoes", "accessory"].includes(g.meta.category)
+    );
+
+    // Se o usuário escolheu Gemini direto (ou selecionou só bolsa/calçado/acessório), tenta Gemini primeiro
+    if ((engine === "gemini" || hasNonClothingOnly) && geminiKey) {
+      const gem = await runGeminiImageTryOn(
+        personBlob,
+        loadedGarments,
+        geminiKey
+      );
+      if (gem.imageDataUrl) {
+        return NextResponse.json({
+          imageDataUrl: gem.imageDataUrl,
+          provider: "gemini",
+        });
+      }
+      if (engine === "gemini" && gem.quotaExceeded) {
+        return NextResponse.json(
+          {
+            error:
+              "Sua chave Gemini está no plano gratuito sem cota de geração de imagem (erro 429). Ative o faturamento no Google AI Studio ou use o modo 'Auto (IA Grátis → Gemini)'.",
+          },
+          { status: 429 }
+        );
+      }
+    }
+
+    // 1. IA dedicada de imagem Virtual Try-On (gratuita): OOTDiffusion por categoria + fallback IDM-VTON
     const dressItem = loadedGarments.find((g) => g.meta.category === "dress");
     const topItem = loadedGarments.find(
       (g) => g.meta.category === "top" || g.meta.category === "outerwear"
@@ -255,7 +381,7 @@ export async function POST(req: Request) {
     const bottomItem = loadedGarments.find((g) => g.meta.category === "bottom");
 
     const stepsToRun: {
-      item: { meta: TryOnGarmentInput; blob: Blob };
+      item: { meta: TryOnGarmentInput; blob: Blob; visualDesc: string };
       category: OotdCategory;
     }[] = [];
 
@@ -272,6 +398,7 @@ export async function POST(req: Request) {
       }
     }
 
+    // Passo A: OOTDiffusion com categoria explícita (Upper-body / Lower-body / Dress)
     try {
       let currentPerson = personBlob;
       let ranAtLeastOne = false;
@@ -297,50 +424,48 @@ export async function POST(req: Request) {
         });
       }
     } catch {
-      // Fallback para IDM-VTON abaixo
+      // Passa para próxima IA dedicada ou Gemini
     }
 
-    // 3. Fallback: IDM-VTON com descrição explícita do caimento
-    const primary = stepsToRun[0].item;
-    const isTopOnly =
-      primary.meta.category === "top" || primary.meta.category === "outerwear";
-    const desc = isTopOnly
-      ? `Short waist-length ${primary.meta.color || ""} t-shirt top (${primary.meta.name}) ending strictly at the waist, not a dress`
-      : primary.meta.category === "bottom"
-      ? `${primary.meta.color || ""} shorts/skirt/pants (${primary.meta.name})`
-      : `${primary.meta.color || ""} dress (${primary.meta.name})`;
-
-    const idmApp = await Client.connect("yisol/IDM-VTON", clientOptions);
-    const idmRes = await idmApp.predict("/tryon", {
-      dict: {
-        background: personBlob,
-        layers: [],
-        composite: null,
-      },
-      garm_img: primary.blob,
-      garment_des: desc,
-      is_checked: true,
-      is_checked_crop: false,
-      denoise_steps: 24,
-      seed: 42,
-    });
-
-    const idmData = idmRes.data as GradioFileOutput[];
-    const resultUrl = idmData?.[0]?.url;
-
-    if (!resultUrl) {
-      return NextResponse.json(
-        { error: "Não foi possível gerar o provador agora. Tente novamente." },
-        { status: 502 }
+    // Passo B: Fallback para Gemini Image (quando a IA gratuita atingiu limite ou falhou)
+    if (geminiKey) {
+      const gem = await runGeminiImageTryOn(
+        personBlob,
+        loadedGarments,
+        geminiKey
       );
+      if (gem.imageDataUrl) {
+        return NextResponse.json({
+          imageDataUrl: gem.imageDataUrl,
+          provider: "gemini",
+        });
+      }
     }
 
-    const finalBlob = await (await fetch(resultUrl)).blob();
-    const encoded = await blobToBase64(finalBlob);
-    return NextResponse.json({
-      imageDataUrl: `data:${encoded.mime};base64,${encoded.base64}`,
-      provider: "idm-vton",
-    });
+    // Passo C: Fallback dedicado IDM-VTON / Nymbo usando a descrição visual gerada pelo Gemini
+    const primary = stepsToRun[0].item;
+    const idmBlob = await runIdmVtonFallback(
+      personBlob,
+      primary.blob,
+      primary.visualDesc,
+      clientOptions
+    );
+
+    if (idmBlob) {
+      const encoded = await blobToBase64(idmBlob);
+      return NextResponse.json({
+        imageDataUrl: `data:${encoded.mime};base64,${encoded.base64}`,
+        provider: "idm-vton",
+      });
+    }
+
+    return NextResponse.json(
+      {
+        error:
+          "As IAs gratuitas de provador estão ocupadas no momento e a geração de imagem do Gemini precisa de faturamento ativo no Google AI Studio.",
+      },
+      { status: 503 }
+    );
   } catch (err) {
     return NextResponse.json(
       {

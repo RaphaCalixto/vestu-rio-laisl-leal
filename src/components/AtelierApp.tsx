@@ -83,6 +83,7 @@ export function AtelierApp() {
   const [lunaPhrase, setLunaPhrase] = useState("Tá linda, Mamãee! 💖");
   const [lunaPhotoIndex, setLunaPhotoIndex] = useState(0);
   const prevLayerCountRef = React.useRef(0);
+  const lunaTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const triggerLuna = useCallback((mood: LunaMood) => {
     setLunaMood(mood);
@@ -92,7 +93,24 @@ export function AtelierApp() {
       return next.phrase;
     });
     setLunaVisible(true);
+
+    if (lunaTimerRef.current) {
+      clearTimeout(lunaTimerRef.current);
+    }
+    lunaTimerRef.current = setTimeout(() => {
+      setLunaVisible(false);
+    }, 7000);
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (lunaTimerRef.current) clearTimeout(lunaTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [activeTab]);
 
   useEffect(() => {
     if (layers.length > prevLayerCountRef.current) {
@@ -230,7 +248,9 @@ export function AtelierApp() {
 
   const handleUpdateMeta = async (
     itemId: string,
-    patch: { name?: string; brand?: string }
+    patch: Partial<
+      Pick<WardrobeItem, "name" | "brand" | "category" | "color" | "occasions">
+    >
   ) => {
     if (!userId) return;
     await updateWardrobeItemMeta(userId, itemId, patch);
