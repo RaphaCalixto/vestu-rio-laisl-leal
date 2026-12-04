@@ -95,7 +95,7 @@ export interface WardrobeItem {
   id: string;
   user_id: string;
   name: string;
-  brand: string;
+  brand?: string;
   category: ClothingCategory;
   color?: string;
   measurements?: string;

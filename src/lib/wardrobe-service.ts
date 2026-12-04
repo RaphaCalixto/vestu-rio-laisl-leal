@@ -276,7 +276,6 @@ export async function fetchWardrobeItems(userId: string): Promise<WardrobeItem[]
 export async function createWardrobeItem(params: {
   userId: string;
   name: string;
-  brand: string;
   category: ClothingCategory;
   measurements_data: GarmentMeasurements;
   reference_link: string;
@@ -331,7 +330,6 @@ export async function createWardrobeItem(params: {
     .insert({
       user_id: verifiedUserId,
       name: params.name.trim(),
-      brand: params.brand.trim(),
       category: params.category,
       occasions: params.occasions,
       original_image_path: origPath,
@@ -443,7 +441,6 @@ export async function updateWardrobeItemMeta(
     Pick<
       WardrobeItem,
       | "name"
-      | "brand"
       | "category"
       | "occasions"
       | "measurements_data"
@@ -456,7 +453,6 @@ export async function updateWardrobeItemMeta(
 
   const basePatch: Record<string, unknown> = {};
   if (patch.name !== undefined) basePatch.name = patch.name;
-  if (patch.brand !== undefined) basePatch.brand = patch.brand;
   if (patch.category !== undefined) basePatch.category = patch.category;
   if (patch.occasions !== undefined) basePatch.occasions = patch.occasions;
 

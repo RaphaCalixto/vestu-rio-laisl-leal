@@ -18,7 +18,6 @@ interface ScannerModalProps {
   onClose: () => void;
   onSaveItem: (payload: {
     name: string;
-    brand: string;
     category: ClothingCategory;
     measurements_data: GarmentMeasurements;
     reference_link: string;
@@ -42,7 +41,6 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
   const previewUrlRef = useRef<string | null>(null);
 
   const [name, setName] = useState("");
-  const [brand, setBrand] = useState("");
   const [category, setCategory] = useState<ClothingCategory>("top");
   const [measurementsData, setMeasurementsData] = useState<GarmentMeasurements>({
     ...EMPTY_MEASUREMENTS,
@@ -74,7 +72,6 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
     setManagedPreview(null);
     setOriginalBlob(null);
     setName("");
-    setBrand("");
     setCategory("top");
     setMeasurementsData({ ...EMPTY_MEASUREMENTS });
     setReferenceLink("");
@@ -144,7 +141,6 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
     try {
       await onSaveItem({
         name: name.trim(),
-        brand: brand.trim(),
         category,
         measurements_data: measurementsData,
         reference_link: referenceLink.trim(),
@@ -290,32 +286,18 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
                 </div>
               )}
 
-              {/* Campos da Peça */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-[#7d3b59]">
-                    Nome da peça *
-                  </label>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Ex: Vestido Midi Cetim"
-                    className="w-full rounded-2xl border border-white/85 bg-white/75 px-3.5 py-2.5 text-base text-[#3b0d23] placeholder:text-[#b47492] focus:border-[#ff2e8b] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-[#7d3b59]">
-                    Marca (opcional)
-                  </label>
-                  <input
-                    type="text"
-                    value={brand}
-                    onChange={(e) => setBrand(e.target.value)}
-                    placeholder="Ex: Zara, Farm..."
-                    className="w-full rounded-2xl border border-white/85 bg-white/75 px-3.5 py-2.5 text-base text-[#3b0d23] placeholder:text-[#b47492] focus:border-[#ff2e8b] focus:outline-none"
-                  />
-                </div>
+              {/* Nome da Peça */}
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#7d3b59]">
+                  Nome da peça *
+                </label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Ex: Vestido Midi Cetim Zara"
+                  className="w-full rounded-2xl border border-white/85 bg-white/75 px-3.5 py-2.5 text-base text-[#3b0d23] placeholder:text-[#b47492] focus:border-[#ff2e8b] focus:outline-none"
+                />
               </div>
 
               <div>

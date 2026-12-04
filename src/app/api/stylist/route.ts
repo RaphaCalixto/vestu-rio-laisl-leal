@@ -40,7 +40,7 @@ function smartLocalStylist(
 
   const scoreItem = (item: WardrobeItem): number => {
     let score = 0;
-    const text = `${item.name} ${item.brand} ${item.occasions.join(" ")}`.toLowerCase();
+    const text = `${item.name} ${item.occasions.join(" ")}`.toLowerCase();
     if (item.occasions.some((o) => o.toLowerCase().includes(detectedOccasion.split(" ")[0].toLowerCase()))) {
       score += 5;
     }
@@ -141,7 +141,6 @@ export async function POST(req: Request) {
     const catalogSummary = items.map((item) => ({
       id: item.id,
       name: item.name,
-      brand: item.brand,
       category: item.category,
       occasions: item.occasions,
     }));

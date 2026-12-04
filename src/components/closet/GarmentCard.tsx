@@ -25,7 +25,6 @@ interface GarmentCardProps {
       Pick<
         WardrobeItem,
         | "name"
-        | "brand"
         | "category"
         | "measurements_data"
         | "reference_link"
@@ -50,7 +49,6 @@ export function GarmentCard({
   const [savingEdit, setSavingEdit] = useState(false);
 
   const [draftName, setDraftName] = useState(item.name);
-  const [draftBrand, setDraftBrand] = useState(item.brand || "");
   const [draftCategory, setDraftCategory] = useState<ClothingCategory>(
     item.category
   );
@@ -80,7 +78,6 @@ export function GarmentCard({
 
   const openEditor = () => {
     setDraftName(item.name);
-    setDraftBrand(item.brand || "");
     setDraftCategory(item.category);
     setDraftMeasurements({
       ...EMPTY_MEASUREMENTS,
@@ -104,7 +101,6 @@ export function GarmentCard({
     try {
       await onUpdateMeta(item.id, {
         name: draftName.trim() || item.name,
-        brand: draftBrand.trim(),
         category: draftCategory,
         measurements_data: draftMeasurements,
         reference_link: draftReferenceLink.trim(),
@@ -152,7 +148,7 @@ export function GarmentCard({
           type="button"
           onClick={() => (editing ? setEditing(false) : openEditor())}
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-          title="Editar nome, categoria, marca, medidas e ocasiões"
+          title="Editar nome, categoria, medidas, link e ocasiões"
         >
           <h3 className="truncate text-base font-bold text-[#3b0d23]">
             {item.name}
@@ -183,31 +179,17 @@ export function GarmentCard({
 
       {editing ? (
         <form onSubmit={handleSaveEdit} className="space-y-3">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-[11px] font-bold text-[#7d3b59]">
-                Nome *
-              </label>
-              <input
-                type="text"
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                required
-                className="w-full rounded-xl border border-pink-200 bg-white/85 px-3 py-2 text-base font-medium text-[#3b0d23] focus:border-[#ff2e8b] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-bold text-[#7d3b59]">
-                Marca
-              </label>
-              <input
-                type="text"
-                value={draftBrand}
-                onChange={(e) => setDraftBrand(e.target.value)}
-                placeholder="Ex: Zara, Farm..."
-                className="w-full rounded-xl border border-pink-200 bg-white/85 px-3 py-2 text-base font-medium text-[#3b0d23] focus:border-[#ff2e8b] focus:outline-none"
-              />
-            </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-bold text-[#7d3b59]">
+              Nome *
+            </label>
+            <input
+              type="text"
+              value={draftName}
+              onChange={(e) => setDraftName(e.target.value)}
+              required
+              className="w-full rounded-xl border border-pink-200 bg-white/85 px-3 py-2 text-base font-medium text-[#3b0d23] focus:border-[#ff2e8b] focus:outline-none"
+            />
           </div>
 
           <div>
@@ -362,15 +344,7 @@ export function GarmentCard({
           {/* Coluna direita */}
           <div className="flex min-w-0 flex-1 flex-col justify-between gap-2.5">
             <div className="space-y-1.5">
-              <button
-                type="button"
-                onClick={openEditor}
-                className="block w-full truncate border-b border-pink-200/70 pb-1 text-left text-xs font-medium text-[#7d3b59]"
-              >
-                {item.brand || "Adicionar marca..."}
-              </button>
-
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={openEditor}

@@ -186,7 +186,6 @@ export function AtelierApp() {
       const matchQuery =
         !q ||
         item.name.toLowerCase().includes(q) ||
-        (item.brand || "").toLowerCase().includes(q) ||
         (item.reference_link || "").toLowerCase().includes(q) ||
         Object.values(item.measurements_data || {})
           .join(" ")
@@ -208,7 +207,6 @@ export function AtelierApp() {
 
   const handleSaveNewItem = async (payload: {
     name: string;
-    brand: string;
     category: ClothingCategory;
     measurements_data: GarmentMeasurements;
     reference_link: string;
@@ -259,7 +257,6 @@ export function AtelierApp() {
       Pick<
         WardrobeItem,
         | "name"
-        | "brand"
         | "category"
         | "measurements_data"
         | "reference_link"
@@ -618,7 +615,7 @@ export function AtelierApp() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar peça, marca ou medidas..."
+                  placeholder="Buscar peça, link ou medidas..."
                   className="w-full bg-transparent text-base text-[#3b0d23] placeholder:text-[#b47492] focus:outline-none"
                 />
               </div>
