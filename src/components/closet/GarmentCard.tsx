@@ -18,7 +18,10 @@ interface GarmentCardProps {
   onUpdateMeta: (
     itemId: string,
     patch: Partial<
-      Pick<WardrobeItem, "name" | "brand" | "category" | "color" | "occasions">
+      Pick<
+        WardrobeItem,
+        "name" | "brand" | "category" | "measurements" | "occasions"
+      >
     >
   ) => Promise<void>;
   onDelete: (item: WardrobeItem) => Promise<void>;
@@ -42,7 +45,9 @@ export function GarmentCard({
   const [draftCategory, setDraftCategory] = useState<ClothingCategory>(
     item.category
   );
-  const [draftColor, setDraftColor] = useState(item.color || "");
+  const [draftMeasurements, setDraftMeasurements] = useState(
+    item.measurements || ""
+  );
   const [draftOccasions, setDraftOccasions] = useState<string[]>(
     item.occasions || []
   );
@@ -59,7 +64,7 @@ export function GarmentCard({
     setDraftName(item.name);
     setDraftBrand(item.brand || "");
     setDraftCategory(item.category);
-    setDraftColor(item.color || "");
+    setDraftMeasurements(item.measurements || "");
     setDraftOccasions(item.occasions || []);
     setEditing(true);
   };
@@ -79,7 +84,7 @@ export function GarmentCard({
         name: draftName.trim() || item.name,
         brand: draftBrand.trim(),
         category: draftCategory,
-        color: draftColor.trim(),
+        measurements: draftMeasurements.trim(),
         occasions: draftOccasions,
       });
       setEditing(false);
@@ -124,7 +129,7 @@ export function GarmentCard({
           type="button"
           onClick={() => (editing ? setEditing(false) : openEditor())}
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-          title="Editar nome, categoria, marca, cor e ocasiões"
+          title="Editar nome, categoria, marca, medidas e ocasiões"
         >
           <h3 className="truncate text-base font-bold text-[#3b0d23]">
             {item.name}
@@ -207,13 +212,13 @@ export function GarmentCard({
 
           <div>
             <label className="mb-1 block text-[11px] font-bold text-[#7d3b59]">
-              Cor predominante
+              Medidas (opcional)
             </label>
             <input
               type="text"
-              value={draftColor}
-              onChange={(e) => setDraftColor(e.target.value)}
-              placeholder="Ex: Preto, Rosa Chiclete..."
+              value={draftMeasurements}
+              onChange={(e) => setDraftMeasurements(e.target.value)}
+              placeholder="Ex: P / 36 • Busto 86, Cintura 64..."
               className="w-full rounded-xl border border-pink-200 bg-white/85 px-3 py-2 text-base font-medium text-[#3b0d23] focus:border-[#ff2e8b] focus:outline-none"
             />
           </div>
@@ -322,9 +327,9 @@ export function GarmentCard({
                   <span>{categoryMeta.emoji}</span>
                   <span>{categoryMeta.label}</span>
                 </button>
-                {item.color && (
+                {item.measurements && (
                   <span className="font-mono-tag rounded-full bg-pink-500/10 px-2 py-0.5 text-[10px] font-semibold text-[#d6126b]">
-                    {item.color}
+                    📏 {item.measurements}
                   </span>
                 )}
               </div>

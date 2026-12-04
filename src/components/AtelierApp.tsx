@@ -186,7 +186,7 @@ export function AtelierApp() {
         !q ||
         item.name.toLowerCase().includes(q) ||
         (item.brand || "").toLowerCase().includes(q) ||
-        (item.color || "").toLowerCase().includes(q);
+        (item.measurements || "").toLowerCase().includes(q);
       return matchCategory && matchQuery;
     });
   }, [items, categoryFilter, searchQuery]);
@@ -205,7 +205,7 @@ export function AtelierApp() {
     name: string;
     brand: string;
     category: ClothingCategory;
-    color: string;
+    measurements: string;
     occasions: string[];
     originalBlob: Blob;
   }) => {
@@ -250,7 +250,10 @@ export function AtelierApp() {
   const handleUpdateMeta = async (
     itemId: string,
     patch: Partial<
-      Pick<WardrobeItem, "name" | "brand" | "category" | "color" | "occasions">
+      Pick<
+        WardrobeItem,
+        "name" | "brand" | "category" | "measurements" | "occasions"
+      >
     >
   ) => {
     if (!userId) return;
@@ -604,7 +607,7 @@ export function AtelierApp() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar peça, marca ou cor..."
+                  placeholder="Buscar peça, marca ou medidas..."
                   className="w-full bg-transparent text-base text-[#3b0d23] placeholder:text-[#b47492] focus:outline-none"
                 />
               </div>

@@ -65,7 +65,8 @@ export interface WardrobeItem {
   name: string;
   brand: string;
   category: ClothingCategory;
-  color: string;
+  color?: string;
+  measurements: string;
   occasions: string[];
   original_image_path: string;
   cutout_image_path: string | null;

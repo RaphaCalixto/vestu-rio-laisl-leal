@@ -206,6 +206,7 @@ export async function fetchWardrobeItems(userId: string): Promise<WardrobeItem[]
 
     return {
       ...item,
+      measurements: item.measurements || "",
       original_url: originalUrl,
       cutout_url: cutoutUrl,
       display_url: cutoutUrl || originalUrl,
@@ -218,7 +219,7 @@ export async function createWardrobeItem(params: {
   name: string;
   brand: string;
   category: ClothingCategory;
-  color: string;
+  measurements: string;
   occasions: string[];
   originalBlob: Blob;
   cutoutBlob?: Blob | null;
@@ -269,7 +270,7 @@ export async function createWardrobeItem(params: {
       name: params.name.trim(),
       brand: params.brand.trim(),
       category: params.category,
-      color: params.color.trim(),
+      measurements: params.measurements.trim(),
       occasions: params.occasions,
       original_image_path: origPath,
       cutout_image_path: cutoutPath,
@@ -348,7 +349,7 @@ export async function saveItemCutout(
 export async function updateWardrobeItemMeta(
   userId: string,
   itemId: string,
-  patch: Partial<Pick<WardrobeItem, "name" | "brand" | "category" | "color" | "occasions">>
+  patch: Partial<Pick<WardrobeItem, "name" | "brand" | "category" | "measurements" | "occasions">>
 ): Promise<void> {
   const supabase = createClient();
   const { error } = await supabase

@@ -40,12 +40,17 @@ CREATE TABLE IF NOT EXISTS public.wardrobe_items (
     category IN ('top', 'bottom', 'dress', 'shoes', 'outerwear', 'bag', 'accessory')
   ),
   color TEXT DEFAULT '',
+  measurements TEXT NOT NULL DEFAULT '',
   occasions TEXT[] NOT NULL DEFAULT '{}',
   original_image_path TEXT NOT NULL,
   cutout_image_path TEXT,
   is_prettified BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Migração idempotente caso a tabela wardrobe_items já exista sem a coluna measurements
+ALTER TABLE public.wardrobe_items
+  ADD COLUMN IF NOT EXISTS measurements TEXT NOT NULL DEFAULT '';
 
 -- Looks montados e salvos com nome
 CREATE TABLE IF NOT EXISTS public.looks (

@@ -17,7 +17,7 @@ interface ScannerModalProps {
     name: string;
     brand: string;
     category: ClothingCategory;
-    color: string;
+    measurements: string;
     occasions: string[];
     originalBlob: Blob;
   }) => Promise<void>;
@@ -40,7 +40,7 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
   const [name, setName] = useState("");
   const [brand, setBrand] = useState("");
   const [category, setCategory] = useState<ClothingCategory>("top");
-  const [color, setColor] = useState("");
+  const [measurements, setMeasurements] = useState("");
   const [occasions, setOccasions] = useState<string[]>([]);
 
   const [readingFile, setReadingFile] = useState(false);
@@ -69,7 +69,7 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
     setName("");
     setBrand("");
     setCategory("top");
-    setColor("");
+    setMeasurements("");
     setOccasions([]);
     setReadingFile(false);
     setError(null);
@@ -138,7 +138,7 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
         name: name.trim(),
         brand: brand.trim(),
         category,
-        color: color.trim(),
+        measurements: measurements.trim(),
         occasions,
         originalBlob,
       });
@@ -335,13 +335,13 @@ export function ScannerModal({ open, onClose, onSaveItem }: ScannerModalProps) {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-bold text-[#7d3b59]">
-                    Cor predominante
+                    Medidas (opcional)
                   </label>
                   <input
                     type="text"
-                    value={color}
-                    onChange={(e) => setColor(e.target.value)}
-                    placeholder="Ex: Rosa Chiclete, Preto..."
+                    value={measurements}
+                    onChange={(e) => setMeasurements(e.target.value)}
+                    placeholder="Ex: P / 36 • Busto 86, Cintura 64..."
                     className="w-full rounded-2xl border border-white/85 bg-white/75 px-3.5 py-2.5 text-base text-[#3b0d23] placeholder:text-[#b47492] focus:border-[#ff2e8b] focus:outline-none"
                   />
                 </div>
