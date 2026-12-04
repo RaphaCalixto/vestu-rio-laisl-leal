@@ -299,6 +299,8 @@ export function CollageStudio({
   const providerLabel =
     tryOnProvider === "gemini"
       ? "GEMINI"
+      : tryOnProvider === "qwen-edit"
+      ? "QWEN IA"
       : tryOnProvider === "ootdiffusion"
       ? "OOTD IA"
       : tryOnProvider === "idm-vton"
