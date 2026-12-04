@@ -73,7 +73,9 @@ export function CollageStudio({
   const [tryOnEngine, setTryOnEngine] = useState<"auto" | "gemini">("auto");
   const [generatingTryOn, setGeneratingTryOn] = useState(false);
   const [tryOnError, setTryOnError] = useState<string | null>(null);
+  const [tryOnWarning, setTryOnWarning] = useState<string | null>(null);
   const [tryOnProvider, setTryOnProvider] = useState<string | null>(null);
+  const [resultModalOpen, setResultModalOpen] = useState(false);
 
   const [selectedLocalId, setSelectedLocalId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -168,13 +170,9 @@ export function CollageStudio({
     if (selectedGarments.length === 0 || generatingTryOn) return;
     setGeneratingTryOn(true);
     setTryOnError(null);
+    setTryOnWarning(null);
     setStudioMode("ai");
-
-    // Sobe automaticamente para a modelo ficar visível na tela do celular
-    modelCardRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
+    setResultModalOpen(true);
 
     try {
       const payloadGarments = selectedGarments.map(({ garment, layer }) => ({
@@ -201,6 +199,7 @@ export function CollageStudio({
       const data = (await res.json()) as {
         imageDataUrl?: string;
         provider?: string;
+        warning?: string;
         error?: string;
       };
 
@@ -212,6 +211,7 @@ export function CollageStudio({
 
       setTryOnResultUrl(data.imageDataUrl);
       setTryOnProvider(data.provider || null);
+      setTryOnWarning(data.warning || null);
       onTryOnSuccess();
     } catch (err) {
       setTryOnError(
@@ -868,6 +868,128 @@ export function CollageStudio({
           </div>
         )}
       </div>
+
+      {/* Modal Resultado Imediato do Look (aparece direto na tela sem precisar subir!) */}
+      <AnimatePresence>
+        {resultModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#3b0d23]/55 p-3 backdrop-blur-md"
+            onClick={() => {
+              if (!generatingTryOn) setResultModalOpen(false);
+            }}
+          >
+            <motion.div
+              initial={{ y: 30, opacity: 0, scale: 0.96 }}
+              animate={{ y: 0, opacity: 1, scale: 1 }}
+              exit={{ y: 30, opacity: 0, scale: 0.96 }}
+              transition={{ type: "spring", stiffness: 360, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className="glass-surface-strong scroll-contain safe-pb max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-[34px] p-4 sm:p-5"
+            >
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div>
+                  <span className="font-mono-tag text-[10px] font-bold uppercase tracking-wider text-[#d6126b]">
+                    {generatingTryOn
+                      ? "Provador IA em andamento"
+                      : tryOnError
+                      ? "Aviso do Provador"
+                      : `Look Pronto • ${providerLabel}`}
+                  </span>
+                  <h3 className="font-display text-lg font-extrabold text-[#3b0d23]">
+                    {generatingTryOn ? "Vestindo a Lais..." : "Resultado na Modelo"}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setResultModalOpen(false)}
+                  disabled={generatingTryOn}
+                  aria-label="Fechar resultado"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-white/80 text-[#7d3b59] disabled:opacity-40"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="relative aspect-[3/4] w-full overflow-hidden rounded-[24px] border-2 border-white bg-[#ffeaf3]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={
+                    tryOnResultUrl && !generatingTryOn
+                      ? tryOnResultUrl
+                      : activeModel.resolved_url || "/models/lais-frontal.jpg"
+                  }
+                  alt="Resultado do Look na Lais"
+                  className="h-full w-full object-cover object-top"
+                />
+
+                {generatingTryOn && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#3b0d23]/55 p-6 text-center text-white backdrop-blur-sm">
+                    <Sparkles className="h-9 w-9 animate-spin text-pink-200" />
+                    <div>
+                      <p className="font-display text-base font-extrabold">
+                        Montando o look editorial na Lais...
+                      </p>
+                      <p className="mt-1 text-xs text-pink-100">
+                        Ajustando peças, postura dos braços, luz e caimento.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {tryOnError && !generatingTryOn && (
+                <div className="mt-3 rounded-2xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+                  {tryOnError}
+                </div>
+              )}
+
+              {tryOnWarning && !generatingTryOn && !tryOnError && (
+                <div className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-[11px] font-medium text-amber-900">
+                  {tryOnWarning}
+                </div>
+              )}
+
+              {!generatingTryOn && (
+                <div className="mt-4 flex flex-col gap-2">
+                  {tryOnResultUrl && !tryOnError && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResultModalOpen(false);
+                        setSaveOpen(true);
+                      }}
+                      className="barbie-gradient-btn flex w-full items-center justify-center gap-2 rounded-full py-3 text-sm font-bold"
+                    >
+                      <BookmarkCheck className="h-4 w-4" />
+                      Salvar Look com Nome
+                    </button>
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleGenerateTryOn()}
+                      className="glass-pill flex items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-bold text-[#d6126b]"
+                    >
+                      <Wand2 className="h-3.5 w-3.5" />
+                      Gerar de Novo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setResultModalOpen(false)}
+                      className="glass-pill flex items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-bold text-[#3b0d23]"
+                    >
+                      Escolher Peças
+                    </button>
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Modal Salvar Look */}
       <AnimatePresence>

@@ -219,7 +219,7 @@ async function runGeminiImageTryOn(
 ): Promise<{
   imageDataUrl?: string;
   quotaExceeded?: boolean;
-  vertexDisabled?: boolean;
+  billingRequired?: boolean;
 }> {
   const personEncoded = await blobToBase64(personBlob);
   const garmentParts = await Promise.all(
@@ -258,7 +258,9 @@ async function runGeminiImageTryOn(
   const endpoints: string[] = [];
   if (apiKey.startsWith("AQ.")) {
     endpoints.push(
-      "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash-image:generateContent"
+      "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-3.1-flash-image:generateContent",
+      "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash-image:generateContent",
+      "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash-image-preview:generateContent"
     );
   }
   endpoints.push(
@@ -268,7 +270,7 @@ async function runGeminiImageTryOn(
   );
 
   let sawQuota = false;
-  let sawVertexDisabled = false;
+  let sawBillingRequired = false;
 
   for (const url of endpoints) {
     try {
@@ -286,7 +288,7 @@ async function runGeminiImageTryOn(
         continue;
       }
       if (res.status === 403 && url.includes("aiplatform.googleapis.com")) {
-        sawVertexDisabled = true;
+        sawBillingRequired = true;
         continue;
       }
       if (!res.ok) continue;
@@ -304,13 +306,7 @@ async function runGeminiImageTryOn(
     }
   }
 
-  return { quotaExceeded: sawQuota, vertexDisabled: sawVertexDisabled };
-}
-
-function mapToOotdCategory(category: string): OotdCategory {
-  if (category === "dress") return "Dress";
-  if (category === "bottom") return "Lower-body";
-  return "Upper-body";
+  return { quotaExceeded: sawQuota, billingRequired: sawBillingRequired };
 }
 
 async function runOotDiffusionStep(
@@ -443,13 +439,13 @@ export async function POST(req: Request) {
           provider: "gemini",
         });
       }
-      if (gem.vertexDisabled || gem.quotaExceeded) {
+      if (gem.billingRequired || gem.quotaExceeded) {
         return NextResponse.json(
           {
             error:
-              "Sua chave Gemini ainda está sem cota/API de imagem ativa (Vertex AI desativada ou faturamento não vinculado no Google AI Studio). Ative o faturamento ou a Vertex AI API no Google Cloud para usar o Gemini Direto.",
+              "A API Vertex AI já está ativa, mas falta vincular o faturamento (Billing) no projeto do Google Cloud para gerar imagens com Gemini/Vertex. Ative o Billing e tente novamente!",
           },
-          { status: 429 }
+          { status: 402 }
         );
       }
     }
@@ -473,7 +469,7 @@ export async function POST(req: Request) {
       // Se atingir limite ZeroGPU ou estiver sem HF_TOKEN, passa para Gemini e demais fallbacks
     }
 
-    // 2. Fallback para Gemini Image (quando a IA gratuita atingiu limite)
+    // 2. Fallback para Gemini Image (mesmo motor editorial do Google Doppl / Vertex AI)
     if (geminiKey) {
       const gem = await runGeminiImageTryOn(
         personBlob,
@@ -489,12 +485,15 @@ export async function POST(req: Request) {
       }
     }
 
-    // 3. Fallback OOTDiffusion por categoria explícita (Upper-body / Lower-body / Dress)
+    // 3. Fallback OOTDiffusion por categoria explícita (apenas roupas: Upper-body / Lower-body / Dress)
     const dressItem = loadedGarments.find((g) => g.meta.category === "dress");
     const topItem = loadedGarments.find(
       (g) => g.meta.category === "top" || g.meta.category === "outerwear"
     );
     const bottomItem = loadedGarments.find((g) => g.meta.category === "bottom");
+    const hasAccessories = loadedGarments.some((g) =>
+      ["bag", "shoes", "accessory"].includes(g.meta.category)
+    );
 
     const stepsToRun: {
       item: { meta: TryOnGarmentInput; blob: Blob; visualDesc: string };
@@ -506,62 +505,64 @@ export async function POST(req: Request) {
     } else {
       if (topItem) stepsToRun.push({ item: topItem, category: "Upper-body" });
       if (bottomItem) stepsToRun.push({ item: bottomItem, category: "Lower-body" });
-      if (stepsToRun.length === 0) {
-        stepsToRun.push({
-          item: loadedGarments[0],
-          category: mapToOotdCategory(loadedGarments[0].meta.category),
-        });
-      }
     }
 
-    try {
-      let currentPerson = personBlob;
-      let ranAtLeastOne = false;
+    if (stepsToRun.length > 0) {
+      try {
+        let currentPerson = personBlob;
+        let ranAtLeastOne = false;
 
-      for (const step of stepsToRun) {
-        const nextBlob = await runOotDiffusionStep(
-          currentPerson,
-          step.item.blob,
-          step.category,
-          clientOptions
-        );
-        if (nextBlob) {
-          currentPerson = nextBlob;
-          ranAtLeastOne = true;
+        for (const step of stepsToRun) {
+          const nextBlob = await runOotDiffusionStep(
+            currentPerson,
+            step.item.blob,
+            step.category,
+            clientOptions
+          );
+          if (nextBlob) {
+            currentPerson = nextBlob;
+            ranAtLeastOne = true;
+          }
         }
+
+        if (ranAtLeastOne) {
+          const encoded = await blobToBase64(currentPerson);
+          return NextResponse.json({
+            imageDataUrl: `data:${encoded.mime};base64,${encoded.base64}`,
+            provider: "ootdiffusion",
+            warning: hasAccessories
+              ? "Motor gratuito (OOTD) aplicou a roupa, mas não altera braços para bolsas/calçados. Ative o Billing do Gemini/Vertex (ou adicione HF_TOKEN gratuito para o Qwen) para looks completos com bolsa e pose natural."
+              : undefined,
+          });
+        }
+      } catch {
+        // Fallback IDM-VTON
       }
 
-      if (ranAtLeastOne) {
-        const encoded = await blobToBase64(currentPerson);
+      const primary = stepsToRun[0].item;
+      const idmBlob = await runIdmVtonFallback(
+        personBlob,
+        primary.blob,
+        primary.visualDesc,
+        clientOptions
+      );
+
+      if (idmBlob) {
+        const encoded = await blobToBase64(idmBlob);
         return NextResponse.json({
           imageDataUrl: `data:${encoded.mime};base64,${encoded.base64}`,
-          provider: "ootdiffusion",
+          provider: "idm-vton",
+          warning: hasAccessories
+            ? "Motor gratuito aplicou a roupa, mas bolsas e reposicionamento de braços exigem Billing ativo no Gemini/Vertex ou HF_TOKEN no Qwen."
+            : undefined,
         });
       }
-    } catch {
-      // Fallback IDM-VTON
-    }
-
-    const primary = stepsToRun[0].item;
-    const idmBlob = await runIdmVtonFallback(
-      personBlob,
-      primary.blob,
-      primary.visualDesc,
-      clientOptions
-    );
-
-    if (idmBlob) {
-      const encoded = await blobToBase64(idmBlob);
-      return NextResponse.json({
-        imageDataUrl: `data:${encoded.mime};base64,${encoded.base64}`,
-        provider: "idm-vton",
-      });
     }
 
     return NextResponse.json(
       {
         error:
-          "As IAs gratuitas atingiram o limite momentâneo e sua chave Gemini ainda precisa de faturamento/Vertex AI ativados no Google Cloud.",
+          "Para vestir bolsas/acessórios ou gerar looks editoriais com mudança de pose, ative o faturamento (Billing) no projeto Google Cloud da sua chave Gemini ou adicione um HF_TOKEN gratuito na Vercel.",
       },
       { status: 503 }
     );
