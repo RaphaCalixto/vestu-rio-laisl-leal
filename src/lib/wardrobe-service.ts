@@ -485,6 +485,24 @@ export async function saveLookToDatabase(params: {
   };
 }
 
+export async function updateSavedLookName(
+  _userId: string,
+  lookId: string,
+  name: string
+): Promise<void> {
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  const supabase = createClient();
+  const verifiedUserId = await ensureVerifiedUserId();
+  const { error } = await supabase
+    .from("looks")
+    .update({ name: trimmed })
+    .eq("id", lookId)
+    .eq("user_id", verifiedUserId);
+
+  if (error) throw error;
+}
+
 export async function deleteSavedLook(userId: string, lookId: string): Promise<void> {
   const supabase = createClient();
   const { error } = await supabase

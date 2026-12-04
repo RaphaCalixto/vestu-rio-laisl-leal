@@ -2,13 +2,14 @@
 
 import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { Calendar, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { Calendar, Check, Pencil, Sparkles, Trash2, Wand2, X } from "lucide-react";
 import type { SavedLook, WardrobeItem } from "@/types/wardrobe";
 
 interface SavedLooksGalleryProps {
   looks: SavedLook[];
   items: WardrobeItem[];
   onLoadLookInStudio: (look: SavedLook) => void;
+  onRenameLook: (lookId: string, newName: string) => Promise<void>;
   onDeleteLook: (lookId: string) => Promise<void>;
 }
 
@@ -16,10 +17,41 @@ export function SavedLooksGallery({
   looks,
   items,
   onLoadLookInStudio,
+  onRenameLook,
   onDeleteLook,
 }: SavedLooksGalleryProps) {
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const [savingId, setSavingId] = useState<string | null>(null);
   const itemMap = new Map(items.map((i) => [i.id, i]));
+
+  const startEditing = (look: SavedLook) => {
+    setEditingId(look.id);
+    setDraftName(look.name);
+  };
+
+  const cancelEditing = () => {
+    setEditingId(null);
+    setDraftName("");
+  };
+
+  const handleSaveName = async (look: SavedLook) => {
+    const trimmed = draftName.trim();
+    if (!trimmed) return;
+    if (trimmed === look.name) {
+      cancelEditing();
+      return;
+    }
+    setSavingId(look.id);
+    try {
+      await onRenameLook(look.id, trimmed);
+      setEditingId(null);
+      setDraftName("");
+    } finally {
+      setSavingId(null);
+    }
+  };
 
   const handleDelete = async (id: string) => {
     setDeletingId(id);
@@ -102,9 +134,49 @@ export function SavedLooksGallery({
 
           <div className="flex flex-1 flex-col justify-between gap-3 px-1">
             <div>
-              <h3 className="font-display text-lg font-extrabold text-[#3b0d23]">
-                {look.name}
-              </h3>
+              {editingId === look.id ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleSaveName(look);
+                  }}
+                  className="flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") cancelEditing();
+                    }}
+                    placeholder="Nome do look"
+                    autoFocus
+                    maxLength={80}
+                    className="min-w-0 flex-1 rounded-full border border-[#ff7ab8]/60 bg-white/90 px-3.5 py-1.5 text-base font-bold text-[#3b0d23] shadow-inner focus:border-[#ff2e8b] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingId === look.id || !draftName.trim()}
+                    aria-label="Salvar nome do look"
+                    className="barbie-gradient-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
+                  >
+                    <Check className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cancelEditing}
+                    disabled={savingId === look.id}
+                    aria-label="Cancelar edição"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/80 text-[#7d3b59] active:scale-95"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </form>
+              ) : (
+                <h3 className="font-display text-lg font-extrabold text-[#3b0d23]">
+                  {look.name}
+                </h3>
+              )}
               <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#7d3b59]">
                 <Calendar className="h-3.5 w-3.5" />
                 {new Date(look.created_at).toLocaleDateString("pt-BR")} •{" "}
@@ -125,6 +197,21 @@ export function SavedLooksGallery({
               >
                 <Wand2 className="h-3.5 w-3.5" />
                 Abrir na Modelo
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  editingId === look.id ? cancelEditing() : startEditing(look)
+                }
+                aria-label={`Editar nome do look ${look.name}`}
+                title="Editar nome"
+                className={`flex h-10 w-10 items-center justify-center rounded-full transition active:scale-90 ${
+                  editingId === look.id
+                    ? "bg-[#ffe1ef] text-[#d6126b]"
+                    : "bg-white/75 text-[#7d3b59]"
+                }`}
+              >
+                <Pencil className="h-4 w-4" />
               </button>
               <button
                 type="button"

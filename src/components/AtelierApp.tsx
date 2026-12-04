@@ -26,6 +26,7 @@ import {
   insertStylistMessage,
   saveItemCutout,
   saveLookToDatabase,
+  updateSavedLookName,
   updateWardrobeItemMeta,
 } from "@/lib/wardrobe-service";
 import {
@@ -370,6 +371,17 @@ export function AtelierApp() {
     showToast(`Look "${look.name}" aberto no estúdio!`);
   };
 
+  const handleRenameLook = async (lookId: string, newName: string) => {
+    if (!userId) return;
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    await updateSavedLookName(userId, lookId, trimmed);
+    setLooks((prev) =>
+      prev.map((l) => (l.id === lookId ? { ...l, name: trimmed } : l))
+    );
+    showToast("Nome do look atualizado!");
+  };
+
   const handleDeleteLook = async (lookId: string) => {
     if (!userId) return;
     await deleteSavedLook(userId, lookId);
@@ -707,6 +719,7 @@ export function AtelierApp() {
             looks={looks}
             items={items}
             onLoadLookInStudio={handleLoadLookInStudio}
+            onRenameLook={handleRenameLook}
             onDeleteLook={handleDeleteLook}
           />
         )}
